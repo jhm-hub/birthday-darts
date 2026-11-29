@@ -2,6 +2,7 @@ import {VARIETY_RANGES,startVarietyRound,openVariety,availableVarietyCells,valid
 import {createVarietyView} from './gift-variety-view.js';
 import {createVarietyAudio} from './gift-variety-audio.js';
 import {randomInt} from './random.js';
+import {createVarietyBonusPreview} from './gift-variety-preview.js';
 
 // Preferences are local to this prototype. A tab's round survives reload without
 // competing with another lab tab, the private desk, or the live OBS controller.
@@ -17,7 +18,6 @@ try{
  if(saved?.round){validateVarietyRound(saved.round);round=saved.round;flight=saved.flight??null;
   if(flight&&(!Number.isFinite(flight.startAt)||!Number.isFinite(flight.revealAt)||!Number.isFinite(flight.finishAt)||flight.id!==round.opened.at(-1)?.id))throw Error('Invalid saved reveal');
   if(flight&&flight.finishAt<=Date.now())flight=null;
-  if(flight&&Date.now()>flight.revealAt+250)revealPlayed=flight.id;
   if(round.completedAt&&!flight)finalPlayed=round.id;
  }
 }catch{round=null;flight=null;saveWarning='The last prototype round could not be restored. Start a new round.';}
@@ -78,6 +78,14 @@ function clearRound(){
  if(shown&&flight&&Date.now()<flight.revealAt){shown.opened=shown.opened.filter(s=>s.id!==flight.id);shown.cashCents=flight.cashCentsBefore;shown.multiplier=flight.multiplierBefore;shown.nextCashMultiplier=flight.nextCashMultiplierBefore??1;shown.completedAt=null;}
  reset=shown?{round:shown,at:Date.now()}:null;round=null;flight=null;audio.reset();persist();render();message('Reset. Choose a range to start the next round.');
 }
+function previewBonus(kind){
+ try{
+  audio.unlock();const next=createVarietyBonusPreview({kind,rangeId:prefs.rangeId,viewer:$('#variety-viewer').value.trim()});
+  audio.stop();round=next;flight=null;reset=null;queuedPick=null;autoplay=false;nextAt=0;revealPlayed=null;finalPlayed=null;
+  persist();render();beginPick();
+ }catch(e){message(e.message);}
+}
+for(const button of document.querySelectorAll('[data-preview-bonus]'))button.addEventListener('click',()=>previewBonus(button.dataset.previewBonus));
 $('#variety-start').addEventListener('click',()=>start());$('#variety-open').addEventListener('click',()=>requestPick());$('#variety-reset').addEventListener('click',clearRound);
 $('#variety-auto').addEventListener('click',()=>{
  audio.unlock();if(autoplay){autoplay=false;message('Autoplay paused. You can still pick presents yourself.');render();return;}
@@ -94,9 +102,9 @@ const timer=setInterval(()=>{
  if(disposed)return;const now=Date.now();
  if(reset&&now-reset.at>=650){reset=null;render();}
  if(flight){
-  if(now>=flight.revealAt&&revealPlayed!==flight.id){revealPlayed=flight.id;audio.reveal(flight);render();message(shotCopy(flight)+'. Total '+money(flight.totalAfter)+'.');}
-  if(now>=flight.finishAt){flight=null;nextAt=now+550;persist();render();
-   if(round?.completedAt){autoplay=false;queuedPick=null;if(finalPlayed!==round.id){finalPlayed=round.id;audio.finale();}render();message('Round complete: '+money(round.cashCents*round.multiplier)+'. Total stays until Reset or a new round.');}
+  if(now>=flight.revealAt&&revealPlayed!==flight.id){revealPlayed=flight.id;if(now<flight.finishAt)audio.reveal(flight,{elapsedMs:now-flight.revealAt});render();message(shotCopy(flight)+'. Total '+money(flight.totalAfter)+'.');}
+  if(now>=flight.finishAt){const finishedAt=flight.finishAt;flight=null;nextAt=now+550;persist();render();
+   if(round?.completedAt){autoplay=false;queuedPick=null;if(finalPlayed!==round.id){finalPlayed=round.id;if(now-finishedAt<500)audio.finale();}render();message('Round complete: '+money(round.cashCents*round.multiplier)+'. Total stays until Reset or a new round.');}
    else message(round?.chainQueue.length?'Chain Reaction continues…':'Pick your next present.');
   }
  }

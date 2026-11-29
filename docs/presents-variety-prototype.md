@@ -17,6 +17,27 @@ The lab has its own saved volume/backdrop preferences. Its current round resumes
 after reloading the same tab; separate tabs can try separate prototype rounds.
 It is a gameplay preview, not a replacement OBS control link.
 
+## Bonus presentation and previews
+
+- **Double next cash** sends two small glints toward the persistent charge badge,
+  with a rising charge and a short latch sound. The eventual doubled cash reveal
+  has its own two-beat accent and briefly shows `×2 applied`.
+- **Chain Reaction** sends two short mint trails to its reserved presents, with
+  separate contact sounds. The automatic openings are labelled one and two of two.
+- **Coal** drops and rebounds once with two small puffs and a soft impact sound.
+  The collected total stays still, and the bar confirms that no cash was lost.
+
+Open **What's new in the pile?** for **Double**, **Chain** and **Coal** sample
+buttons. Each replaces the current prototype round with a valid sample in the
+selected range, advances it to the chosen bonus, then opens that present. The
+remaining reveals still follow the normal funded plan and final-total range;
+these buttons do not force outcomes in ordinary rounds.
+
+Reduced-motion preferences replace bonus travel, bounce and flashes with static
+indicators. The display retains its compact transparent footprint and single
+bottom bar. These visuals, sounds and sample controls belong only to this lab;
+the original game and live OBS display remain unchanged.
+
 ## Rules being tested
 
 - Every game begins with three picks. Round lengths, expansion positions,
