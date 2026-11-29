@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {VARIETY_BONUS_BEATS} from '../src/gift-variety-bonus-timing.js';
 import {varietyBonusMotion,varietyChainLinks,varietyCellPoint,varietyBonusLabel} from '../src/gift-variety-bonus-motion.js';
+import {varietyBoardMotion,varietyBoardCell} from '../src/gift-variety-board-motion.js';
 
 const revealAt=10000;
 const shot=(kind,extra={})=>({cell:'1:1',revealAt,prize:kind==='boostedCash'?{kind:'cash',baseCents:100,awardedCents:200}:{kind},...extra});
@@ -101,4 +102,38 @@ test('automatic chain labels describe opening order without numbering the gift b
  assert.equal(varietyBonusLabel({automatic:true,chainQueueBefore:['0:1']}),'BONUS PRESENT 2 OF 2');
  assert.equal(varietyBonusLabel({automatic:true}),'BONUS PRESENT');
  assert.equal(varietyBonusLabel({automatic:false,chainQueueBefore:['0:0']}),'JUST UNWRAPPED');
+});
+
+test('chain and double use the supplied moving-cell positions rather than the settled grid',()=>{
+ const event=shot('chain',{cell:'2:2',rowsBefore:3,colsBefore:3,rowsAfter:4,colsAfter:3,chainQueueAfter:['3:0','3:1']});
+ const round={startedAt:0,completedAt:null,rows:4,cols:3,opened:[]};
+ const pointAt=age=>{
+  const layout=varietyBoardMotion(round,event,revealAt+age);
+  return cell=>{
+   const [row,col]=cell.split(':').map(Number),p=varietyBoardCell(row,col,4,3,layout);
+   return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7+(p.height*.46-p.height*.7)*p.sy+p.y};
+  };
+ };
+ for(const age of [0,90,180,300,420]){
+  const cellPoint=pointAt(age),motion=varietyBonusMotion(event,revealAt+age,{rows:4,cols:3,cellPoint});
+  assert.deepEqual(motion.links.map(link=>link.from),[cellPoint('2:2'),cellPoint('2:2')]);
+  assert.deepEqual(motion.links.map(link=>link.to),[cellPoint('3:0'),cellPoint('3:1')]);
+  assert.deepEqual(motion.links,varietyChainLinks(event,age,{rows:4,cols:3,cellPoint}));
+  if(age===180)assert.deepEqual(motion.links[0].head,cellPoint('3:0'));
+  if(age===420)assert.deepEqual(motion.links[1].head,cellPoint('3:1'));
+ }
+ assert.notDeepEqual(pointAt(90)('2:2'),varietyCellPoint('2:2',4,3));
+ assert.notDeepEqual(pointAt(180)('3:0'),varietyCellPoint('3:0',4,3));
+ const cellPoint=()=>({x:82,y:215}),charge=state('double',90,{cellPoint});
+ assert.equal((charge.glints[0].x+charge.glints[1].x)/2,82);
+ assert.equal(charge.glints[0].y,215);assert.equal(charge.glints[1].y,215);
+});
+
+test('moving-cell callbacks are never sampled before the reveal and tolerate unavailable cells',()=>{
+ const event=shot('chain',{chainQueueAfter:['0:0','0:1']});
+ const earlyPoint=()=>{throw Error('Future geometry must not be queried before reveal');};
+ assert.equal(varietyBonusMotion(event,revealAt-1,{cellPoint:earlyPoint}).revealed,false);
+ assert.deepEqual(varietyChainLinks(event,-1,{cellPoint:earlyPoint}),[]);
+ assert.deepEqual(varietyChainLinks(event,200,{cellPoint:()=>null}),[]);
+ assert.equal(varietyBonusMotion(event,revealAt+200,{cellPoint:()=>null}).active,false);
 });

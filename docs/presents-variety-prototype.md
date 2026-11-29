@@ -27,16 +27,35 @@ It is a gameplay preview, not a replacement OBS control link.
 - **Coal** drops and rebounds once with two small puffs and a soft impact sound.
   The collected total stays still, and the bar confirms that no cash was lost.
 
-Open **What's new in the pile?** for **Double**, **Chain** and **Coal** sample
-buttons. Each replaces the current prototype round with a valid sample in the
-selected range, advances it to the chosen bonus, then opens that present. The
-remaining reveals still follow the normal funded plan and final-total range;
-these buttons do not force outcomes in ordinary rounds.
+Open **What's new in the pile?** for six sample buttons: **Double**, **Chain**,
+**Coal**, **+1 row**, **+1 column** and **Total boost**. Each replaces the current
+prototype round with a valid sample in the selected range, advances it to the
+chosen bonus, then opens that present. The remaining reveals still follow the
+normal funded plan and final-total range; these buttons do not force outcomes
+in ordinary rounds.
 
 Reduced-motion preferences replace bonus travel, bounce and flashes with static
 indicators. The display retains its compact transparent footprint and single
 bottom bar. These visuals, sounds and sample controls belong only to this lab;
 the original game and live OBS display remain unchanged.
+
+## Restored presentation — November 29
+
+- New rounds introduce the presents in a short diagonal wave with small welcome
+  lights. Ribbon rustles and a soft lid pop accompany the existing unwrap.
+- Row and column rewards smoothly make room before the new presents land in a
+  staggered sequence. Capacity growth from other bonuses follows the actual
+  board dimensions, without changing what those bonuses award.
+- Prize labels pop into view, hold for reading, then clear from the board.
+  Coins and multiplier gems travel into the bottom bar; the exact total changes
+  once at their landing, with no count-up through invented amounts.
+- The final present leads into the bow and a contained confetti finish. The
+  final total remains until Reset or a new round, and reloading joins the same
+  finish clock instead of replaying the entrance.
+
+These changes restore motion and sound within the existing compact footprint.
+Reduced motion keeps the same results and collection timing with static reveals.
+The game rules, amount calculations, ranges and original live game are unchanged.
 
 ## Rules being tested
 

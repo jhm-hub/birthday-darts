@@ -1,4 +1,7 @@
 import {VARIETY_BONUS_BEATS,varietyBonusKind} from './gift-variety-bonus-timing.js';
+import {giftUnwrapCues,synthesizeGiftFoley} from './gift-unwrap-audio.js';
+import {VARIETY_INTRO_CONTACTS,varietyExpansionContactTimes} from './gift-variety-board-motion.js';
+import {VARIETY_CASH_BANK_MS,VARIETY_MULTIPLIER_BANK_MS} from './gift-variety-presentation.js';
 
 export const VARIETY_MASTER_GAIN=.65;
 // The UI advances every 40 ms; allow one ordinary tick plus a little jitter.
@@ -41,13 +44,26 @@ export function varietyRevealScore(shotOrPrize){
  // with an ordinary cash prize uses the unchanged cash cue below.
  if(kind==='boostedCash')return [
   note(b.first,1175,100,.035,'metal','first'),
-  note(b.second,1568,140,.036,'metal','second')
+  note(b.second,1568,140,.036,'metal','second'),
+  note(VARIETY_CASH_BANK_MS,1568,105,.018,'metal','bank')
  ];
- if(prize.kind==='multiply')return [note(0,784,150,.055),note(190,1568,200,.04)];
- if(['extra','row','column'].includes(prize.kind))return [note(0,660,110,.04),note(160,990,180,.05)];
- return [note(0,1175,110,.045,'sine'),note(140,1568,150,.04,'sine')];
+ if(prize.kind==='multiply')return [note(190,784,150,.055,'triangle','reveal'),note(VARIETY_MULTIPLIER_BANK_MS,1568,200,.04,'triangle','bank')];
+ if(['extra','row','column'].includes(prize.kind)){
+  const contacts=varietyExpansionContactTimes(shotOrPrize?.prize?shotOrPrize:null);
+  const score=[note(180,660,100,.034,'triangle','reveal')];
+  if(contacts){
+   score.push(note(contacts.first,prize.kind==='row'?880:990,95,.024,'wood','arrival-first'));
+   if(contacts.last>contacts.first)score.push(note(contacts.last,prize.kind==='row'?1175:1320,140,.026,'metal','arrival-last'));
+  }
+  return score;
+ }
+ return [note(150,1175,110,.045,'sine','reveal'),note(VARIETY_CASH_BANK_MS,1568,150,.04,'sine','bank')];
 }
 
+export function varietyIntroScore(){return [
+ note(VARIETY_INTRO_CONTACTS.first,660,90,.022,'wood','welcome-first'),
+ note(VARIETY_INTRO_CONTACTS.last,990,120,.021,'metal','welcome-last')
+];}
 export function varietyResetScore(){return [note(0,784,120,.025,'sine'),note(120,587,180,.02,'sine')];}
 export function varietyFinaleScore(){return [note(0,784,180,.04),note(150,988,180,.04),note(300,1175,250,.045),note(300,1568,240,.025,'sine')];}
 
@@ -95,13 +111,50 @@ export function scheduleVarietyScore(ctx,score,{start=ctx.currentTime,elapsedMs=
  return scheduled;
 }
 
+export function varietyUnwrapCues(opening=false){
+ return giftUnwrapCues(true,opening).map((cue,index)=>({
+  id:cue.id,kind:cue.kind,atMs:cue.at*1000,length:cue.length,gain:[.06,.05,.04,.05][index],seed:cue.seed
+ }));
+}
+
+const foleyBuffers=new WeakMap();
+// Reuse the deterministic paper/air-pocket PCM, but give each source a zeroed,
+// cancellable envelope: a Reset before a future rustle must stay silent.
+export function scheduleVarietyUnwrap(ctx,{start=ctx.currentTime,elapsedMs=0,destination=ctx.destination,track=()=>{},opening=false}={}){
+ const scheduled=[];
+ if(!Number.isFinite(elapsedMs)||elapsedMs<0)return scheduled;
+ let cache=foleyBuffers.get(ctx);if(!cache){cache=new Map();foleyBuffers.set(ctx,cache);}
+ for(const cue of varietyUnwrapCues(opening)){
+  const delayMs=cue.atMs-elapsedMs;if(delayMs < -VARIETY_AUDIO_LATE_TOLERANCE_MS)continue;
+  let buffer=cache.get(cue.id);
+  if(!buffer){const data=synthesizeGiftFoley(cue,ctx.sampleRate);buffer=ctx.createBuffer(1,data.length,ctx.sampleRate);buffer.getChannelData(0).set(data);cache.set(cue.id,buffer);}
+  const at=start+Math.max(0,delayMs)/1000,end=at+cue.length,attack=.004;
+  const source=ctx.createBufferSource(),envelope=ctx.createGain();source.buffer=buffer;
+  envelope.gain.value=0;envelope.gain.setValueAtTime(0,at);
+  envelope.gain.linearRampToValueAtTime(cue.gain,at+attack);
+  envelope.gain.setValueAtTime(cue.gain,end-RELEASE_SECONDS);
+  envelope.gain.linearRampToValueAtTime(0,end);
+  source.connect(envelope).connect(destination);
+  const entry={source,envelope,nodes:[source,envelope],at,end,beat:cue.id,
+   gainAt(time){
+    if(time<=at||time>=end)return 0;
+    if(time<at+attack)return cue.gain*(time-at)/attack;
+    if(time>end-RELEASE_SECONDS)return cue.gain*(end-time)/RELEASE_SECONDS;
+    return cue.gain;
+   }};
+  source.onended=()=>entry.nodes.forEach(node=>node.disconnect());track(entry);scheduled.push(entry);
+  source.start(at);source.stop(end+.003);
+ }
+ return scheduled;
+}
+
 // A small, isolated sound bus for the gameplay prototype. No live-game settings.
 export function createVarietyAudio({createContext=()=>{
  const Audio=globalThis.AudioContext??globalThis.webkitAudioContext;
  return Audio?new Audio():null;
 }}={}){
  let context=null,master=null,volume=.35,disposed=false,masterFrom=volume*VARIETY_MASTER_GAIN,masterStart=0;
- const active=new Set(),seen=new Set(),seenObjects=new WeakSet();
+ const active=new Set(),seen=new Set(),seenObjects=new WeakMap();
  function unlock(){
   if(disposed)return;
   try{
@@ -136,17 +189,37 @@ export function createVarietyAudio({createContext=()=>{
    try{entry.source.stop(now+RELEASE_SECONDS+.003);}catch{}
   }
  }
- function reveal(shot,{elapsedMs=0}={}){
-  if(disposed||!shot?.prize||elapsedMs<0)return;
+ function consume(kind,event){
   // A consumed event stays consumed through mute, reset and stale heartbeats.
-  // IDs include the round in the engine; object identity covers test/demo shots.
-  if(shot.id!=null){
-   if(seen.has(shot.id))return;seen.add(shot.id);
+  // Unwrap and reward share a flight ID but have separate event identities.
+  if(event.id!=null){
+   const key=kind+':'+event.id;
+   if(seen.has(key))return false;seen.add(key);
    if(seen.size>512)seen.delete(seen.values().next().value);
-  }else{if(seenObjects.has(shot))return;seenObjects.add(shot);}
+  }else{
+   let kinds=seenObjects.get(event);if(!kinds){kinds=new Set();seenObjects.set(event,kinds);}
+   if(kinds.has(kind))return false;kinds.add(kind);
+  }
+  return true;
+ }
+ function reveal(shot,{elapsedMs=0}={}){
+  if(disposed||!shot?.prize||elapsedMs<0||!consume('reveal',shot))return;
   play(varietyRevealScore(shot),elapsedMs);
  }
- return {unlock,reveal,stop,
+ function intro(round,{elapsedMs=0}={}){
+  if(disposed||!round||elapsedMs<0)return;
+  if(volume&&(!context||context.state!=='running'))return;
+  if(!consume('intro',round))return;
+  play(varietyIntroScore(),elapsedMs);
+ }
+ function unwrap(flight,{elapsedMs=0}={}){
+  if(disposed||!flight||elapsedMs<0)return;
+  if(volume&&(!context||context.state!=='running'))return;
+  if(!consume('unwrap',flight))return;
+  if(!context||context.state!=='running'||!volume)return;
+  scheduleVarietyUnwrap(context,{elapsedMs,destination:master,track,opening:!!flight.opening});
+ }
+ return {unlock,reveal,intro,unwrap,stop,
   setVolume(value){
    if(disposed)return;
    const next=Math.max(0,Math.min(1,Number(value)/100||0));

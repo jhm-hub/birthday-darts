@@ -1,17 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createVarietyAudio,varietyRevealScore,varietyResetScore,varietyFinaleScore,scheduleVarietyScore,varietyScorePeakBound,VARIETY_MASTER_GAIN,VARIETY_AUDIO_LATE_TOLERANCE_MS} from '../src/gift-variety-audio.js';
+import {createVarietyAudio,varietyRevealScore,varietyIntroScore,varietyUnwrapCues,varietyResetScore,varietyFinaleScore,scheduleVarietyScore,scheduleVarietyUnwrap,varietyScorePeakBound,VARIETY_MASTER_GAIN,VARIETY_AUDIO_LATE_TOLERANCE_MS} from '../src/gift-variety-audio.js';
 import {VARIETY_BONUS_BEATS} from '../src/gift-variety-bonus-timing.js';
+import {CANDY_BOW_RELEASE_MS,CANDY_LID_POP_MS} from '../src/gift-unwrap-motion.js';
+import {FIRST_BOW_RELEASE_MS} from '../src/gift-opening-handoff.js';
+import {VARIETY_INTRO_CONTACTS,varietyExpansionContactTimes} from '../src/gift-variety-board-motion.js';
+import {VARIETY_CASH_BANK_MS,VARIETY_MULTIPLIER_BANK_MS} from '../src/gift-variety-presentation.js';
+import {synthesizeGiftFoley} from '../src/gift-unwrap-audio.js';
 
 function context(state='running'){
  const nodes=[];
  const param=()=>({value:1,calls:[],setValueAtTime(...a){this.calls.push(['set',...a]);},linearRampToValueAtTime(...a){this.calls.push(['linear',...a]);},exponentialRampToValueAtTime(...a){this.calls.push(['exp',...a]);},cancelAndHoldAtTime(...a){this.calls.push(['hold',...a]);},cancelScheduledValues(...a){this.calls.push(['cancel',...a]);}});
  const node=kind=>{const n={kind,frequency:param(),gain:param(),threshold:param(),ratio:param(),stops:[],connect(next){this.connectedTo=next;return next;},disconnect(){this.disconnected=true;},start(at){this.started=at;},stop(at){this.stops.push(at);}};nodes.push(n);return n;};
- return {nodes,state,currentTime:10,destination:{},createOscillator:()=>node('oscillator'),createGain:()=>node('gain'),createDynamicsCompressor:()=>node('compressor'),async resume(){this.state='running';},async close(){this.state='closed';}};
+ return {nodes,state,currentTime:10,sampleRate:48000,destination:{},createOscillator:()=>node('oscillator'),createGain:()=>node('gain'),createDynamicsCompressor:()=>node('compressor'),createBufferSource:()=>node('buffer'),createBuffer:(channels,length,sampleRate)=>{const data=new Float32Array(length);return {length,sampleRate,getChannelData:()=>data};},async resume(){this.state='running';},async close(){this.state='closed';}};
 }
 const shot=(kind,id=kind,extra={})=>({id,prize:{kind,...extra}});
 const boosted=()=>shot('cash','boosted',{baseCents:1000,awardedCents:2000,value:20});
 const oscillators=ctx=>ctx.nodes.filter(n=>n.kind==='oscillator');
+const buffers=ctx=>ctx.nodes.filter(n=>n.kind==='buffer');
+const sources=ctx=>ctx.nodes.filter(n=>['oscillator','buffer'].includes(n.kind));
 const player=()=>{const ctx=context(),a=createVarietyAudio({createContext:()=>ctx});a.unlock();return {ctx,a};};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
 const starts=ctx=>[...new Set(oscillators(ctx).map(n=>n.started))];
@@ -23,7 +30,7 @@ test('each bonus strike is tied to its exact visible contact, with breathing roo
   ['double',shot('double'),['charge','latch']],['chain',shot('chain'),['start','first','second']],
   ['coal',shot('coal'),['impact','bounce']],['boostedCash',boosted(),['first','second']]
  ]){
-  const score=varietyRevealScore(s),timing=VARIETY_BONUS_BEATS[kind];
+  const score=varietyRevealScore(s).filter(n=>n.beat!=='bank'),timing=VARIETY_BONUS_BEATS[kind];
   assert.deepEqual(score.map(n=>n.beat),beats);
   assert.deepEqual(score.map(n=>n.atMs),beats.map(beat=>timing[beat]));
   assert.ok(score.every(n=>n.atMs+n.lengthMs+15<timing.end));
@@ -47,25 +54,25 @@ test('bonus identities stay compact and their partials have a conservative peak 
  const [impact,bounce]=scores[2];assert.equal(impact.voice,'wood');assert.ok(bounce.gain<impact.gain*.4);
 });
 
-test('ordinary rewards, reset and finale preserve their established pitches, spacing and levels',()=>{
+test('cash and multiply keep their pitches and levels while their second accents meet the visible bank',()=>{
  const simple=score=>score.map(n=>[n.atMs,n.frequency,n.lengthMs,n.gain,n.voice]);
- assert.deepEqual(simple(varietyRevealScore(shot('cash'))),[[0,1175,110,.045,'sine'],[140,1568,150,.04,'sine']]);
- assert.deepEqual(simple(varietyRevealScore(shot('multiply'))),[[0,784,150,.055,'triangle'],[190,1568,200,.04,'triangle']]);
- for(const kind of ['extra','row','column'])assert.deepEqual(simple(varietyRevealScore(shot(kind))),[[0,660,110,.04,'triangle'],[160,990,180,.05,'triangle']]);
+ assert.deepEqual(simple(varietyRevealScore(shot('cash'))),[[150,1175,110,.045,'sine'],[VARIETY_CASH_BANK_MS,1568,150,.04,'sine']]);
+ assert.deepEqual(simple(varietyRevealScore(shot('multiply'))),[[190,784,150,.055,'triangle'],[VARIETY_MULTIPLIER_BANK_MS,1568,200,.04,'triangle']]);
  assert.deepEqual(simple(varietyResetScore()),[[0,784,120,.025,'sine'],[120,587,180,.02,'sine']]);
  assert.deepEqual(simple(varietyFinaleScore()),[[0,784,180,.04,'triangle'],[150,988,180,.04,'triangle'],[300,1175,250,.045,'triangle'],[300,1568,240,.025,'sine']]);
 });
 
 test('doubled cash replaces the base cash cue and automatic child cash has no extra intro',()=>{
  const doubled=varietyRevealScore(boosted()),cash=varietyRevealScore(shot('cash'));
- assert.equal(doubled.length,2);assert.deepEqual(doubled.map(n=>n.atMs),[0,160]);assert.ok(doubled.every(n=>n.voice==='metal'));
+ assert.equal(doubled.length,3);assert.deepEqual(doubled.map(n=>n.atMs),[0,160,VARIETY_CASH_BANK_MS]);assert.ok(doubled.every(n=>n.voice==='metal'));
+ assert.ok(doubled[2].gain<doubled[0].gain*.55,'the bank is a quiet acknowledgement, not a repeated doubled-cash payoff');
  assert.notDeepEqual(doubled,cash);
  assert.deepEqual(varietyRevealScore({...shot('cash'),automatic:true}),cash);
  assert.deepEqual(varietyRevealScore(shot('cash','not-doubled',{baseCents:1000,awardedCents:3000})),cash);
 });
 
 test('late starts skip missed notes and retain the remaining contacts on the reveal clock',()=>{
- for(const [s,expected]of [[shot('double'),[.18]],[shot('chain'),[.08,.32]],[shot('coal'),[.01,.185]],[boosted(),[.06]]]){
+ for(const [s,expected]of [[shot('double'),[.18]],[shot('chain'),[.08,.32]],[shot('coal'),[.01,.185]],[boosted(),[.06,.52]]]){
   const ctx=context();scheduleVarietyScore(ctx,varietyRevealScore(s),{elapsedMs:100});
   assert.equal(starts(ctx).length,expected.length);starts(ctx).forEach((at,i)=>close(at,10+expected[i]));
  }
@@ -162,4 +169,87 @@ test('unlock resumes once and disposal cancels sources and prevents all future p
  a.unlock();a.unlock();assert.equal(creations,1);assert.equal(ctx.state,'running');a.reveal(shot('chain'));
  const old=oscillators(ctx);a.dispose();assert.equal(ctx.state,'closed');assert.ok(old.every(s=>Math.abs(s.stops.at(-1)-10.015)<1e-9));
  const count=ctx.nodes.length;a.unlock();a.reveal(shot('double'));a.reset();a.finale();a.setVolume(100);a.dispose();assert.equal(ctx.nodes.length,count);
+});
+
+test('expansion accents mark only the reveal and first/last actual gift arrivals',()=>{
+ for(const [kind,rowsBefore,colsBefore,rowsAfter,colsAfter]of [
+  ['row',3,3,4,3],['column',3,3,3,4],['extra',3,3,4,4],['extra',4,4,5,5],['extra',3,4,5,5]
+ ]){
+  const flight={...shot(kind),rowsBefore,colsBefore,rowsAfter,colsAfter},score=varietyRevealScore(flight),contacts=varietyExpansionContactTimes(flight);
+  assert.deepEqual(score.map(n=>n.atMs),[180,contacts.first,contacts.last]);
+  assert.deepEqual(score.map(n=>n.beat),['reveal','arrival-first','arrival-last']);
+  assert.ok(score.every(n=>n.atMs+n.lengthMs+15<1000));assert.ok(varietyScorePeakBound(score)<.1);
+ }
+ const steady={...shot('row'),rowsBefore:5,colsBefore:5,rowsAfter:5,colsAfter:5};assert.equal(varietyRevealScore(steady).length,1,'no invented arrival cue when the board does not grow');
+ assert.deepEqual(varietyRevealScore({...shot('chain'),rowsBefore:3,colsBefore:3,rowsAfter:4,colsAfter:4}),varietyRevealScore(shot('chain')),'Chain growth keeps its own three contacts without a stacked expansion melody');
+});
+
+test('the welcome marks the first and last board contacts and clears the opening',()=>{
+ const score=varietyIntroScore();assert.deepEqual(score.map(n=>n.atMs),[VARIETY_INTRO_CONTACTS.first,VARIETY_INTRO_CONTACTS.last]);
+ assert.equal(score.length,2);assert.ok(score.every(n=>n.atMs+n.lengthMs+15<VARIETY_INTRO_CONTACTS.end));assert.ok(varietyScorePeakBound(score)<.06);
+ const {ctx,a}=player();a.intro({id:'round'},{elapsedMs:300});assert.deepEqual(starts(ctx),[10+(VARIETY_INTRO_CONTACTS.last-300)/1000]);
+ const count=oscillators(ctx).length;a.intro({id:'round'},{elapsedMs:320});a.intro({id:'stale'},{elapsedMs:620});assert.equal(oscillators(ctx).length,count);
+ a.stop();a.intro({id:'round'});assert.equal(oscillators(ctx).length,count);
+});
+
+test('ribbon and lid PCM are quiet, deterministic and aligned with the actual unwrap motion',()=>{
+ const cues=varietyUnwrapCues();assert.deepEqual(cues.map(c=>c.atMs),[CANDY_BOW_RELEASE_MS,CANDY_BOW_RELEASE_MS+160,CANDY_BOW_RELEASE_MS+320,CANDY_LID_POP_MS]);
+ assert.ok(cues.every(c=>c.atMs+c.length*1000<=680),'leave at least320ms of quiet before the1000ms prize reveal');
+ for(const rate of [44100,48000])for(const cue of cues){
+  const samples=synthesizeGiftFoley(cue,rate);assert.deepEqual(samples,synthesizeGiftFoley(cue,rate));assert.equal(samples[0],0);assert.equal(samples.at(-1),0);
+  const peak=samples.reduce((max,n)=>Math.max(max,Math.abs(n)),0)*cue.gain*VARIETY_MASTER_GAIN;assert.ok(peak<.025,'opening texture stays underneath reward peaks at full slider');
+  assert.ok(samples.every(Number.isFinite));
+ }
+ const ctx=context('suspended'),entries=scheduleVarietyUnwrap(ctx,{start:0});assert.deepEqual(entries.map(e=>e.at),cues.map(c=>c.atMs/1000));
+ for(const e of entries){assert.equal(e.envelope.gain.value,0);assert.equal(e.envelope.gain.calls[0][1],0);assert.equal(e.envelope.gain.calls.at(-1)[1],0);}
+});
+
+test('unwrap joins future contacts, reuses buffers, and cannot replay old rustles',()=>{
+ const {a,ctx}=player(),flight={id:'flight',startAt:0,revealAt:1000,prize:{kind:'cash'}};
+ a.unwrap(flight,{elapsedMs:350});assert.deepEqual(buffers(ctx).map(n=>n.started),[10.07,10.17]);
+ a.unwrap(structuredClone(flight),{elapsedMs:400});assert.equal(buffers(ctx).length,2);
+ a.reveal(flight);assert.equal(oscillators(ctx).length,2,'unwrap and reveal have independent identities on the same flight');
+ const old=buffers(ctx);a.unwrap({...flight,id:'next'},{elapsedMs:350});const next=buffers(ctx).slice(2);
+ assert.equal(next[0].buffer,old[0].buffer);assert.notEqual(next[0],old[0]);
+ a.unwrap({...flight,id:'stale'},{elapsedMs:1000});a.unwrap({...flight,id:'stale'});assert.equal(buffers(ctx).length,4);
+});
+
+test('an immediate first pick waits for the welcome before its first ribbon and keeps shorter first-pick buffers',()=>{
+ const first=varietyUnwrapCues(true);assert.deepEqual(first.map(c=>c.atMs),[FIRST_BOW_RELEASE_MS,370,460,CANDY_LID_POP_MS]);
+ assert.deepEqual(first.map(c=>c.length),[.105,.085,.055,.16]);
+ assert.ok(first[0].atMs>VARIETY_INTRO_CONTACTS.first+varietyIntroScore()[0].lengthMs+15,'first welcome contact clears before the ribbon pull');
+ const {a,ctx}=player();a.unwrap({id:'normal'});const normal=buffers(ctx);a.unwrap({id:'immediate',opening:true});const opening=buffers(ctx).slice(normal.length);
+ assert.deepEqual(opening.map(n=>n.started),[10+FIRST_BOW_RELEASE_MS/1000,10.37,10.46,10.52]);
+ assert.notEqual(opening[0].buffer,normal[0].buffer);assert.equal(opening[0].buffer.length,Math.ceil(.105*ctx.sampleRate));assert.equal(opening[3].buffer,normal[3].buffer,'the unchanged lid PCM remains shared');
+ const late=context();scheduleVarietyUnwrap(late,{opening:true,elapsedMs:350});assert.deepEqual(buffers(late).map(n=>n.started),[10.02,10.11,10.17]);
+});
+
+test('zero volume consumes intro and unwrap events without resurrecting them on unmute',()=>{
+ const {a,ctx}=player();a.setVolume(0);a.intro({id:'same'});a.unwrap({id:'same'});a.setVolume(35);a.intro({id:'same'});a.unwrap({id:'same'});assert.equal(sources(ctx).length,0);
+ a.intro({id:'new'});a.unwrap({id:'new'});assert.ok(oscillators(ctx).length>0);assert.equal(buffers(ctx).length,4);
+});
+
+test('reset, mute and dispose cancel every pending welcome, ribbon, lid and bank contact',()=>{
+ for(const action of ['reset','mute','dispose']){
+  const {a,ctx}=player();a.intro({id:'round'});a.unwrap({id:'opening'});a.reveal(shot('cash'));const old=sources(ctx);ctx.currentTime=10.095;
+  if(action==='reset')a.reset();else if(action==='mute')a.setVolume(0);else a.dispose();
+  for(const source of old){close(source.stops.at(-1),10.11);assert.equal(source.connectedTo.gain.value,0);assert.deepEqual(source.connectedTo.gain.calls.at(-2),['hold',10.095]);}
+  const count=sources(ctx).length;a.setVolume(35);a.intro({id:'round'});a.unwrap({id:'opening'});a.reveal(shot('cash'));assert.equal(sources(ctx).length,count);
+  for(const source of old){source.onended();assert.equal(source.disconnected,true);assert.equal(source.connectedTo.disconnected,true);}
+ }
+});
+
+test('the paper gain fallback holds its actual value and leaves future lid gains at zero',()=>{
+ const {a,ctx}=player();a.unwrap({id:'opening'});for(const source of buffers(ctx))delete source.connectedTo.gain.cancelAndHoldAtTime;
+ ctx.currentTime=10.12;a.stop();
+ for(const source of buffers(ctx)){
+  const held=source.connectedTo.gain.calls.at(-2);assert.equal(held[0],'set');assert.equal(held[1],source.started<ctx.currentTime?.06:0);
+ }
+});
+
+test('a pending browser unlock joins the welcome and unwrap clocks instead of consuming them early',async()=>{
+ const ctx=context('suspended');let finishResume;ctx.resume=()=>new Promise(resolve=>{finishResume=()=>{ctx.state='running';resolve();};});
+ const a=createVarietyAudio({createContext:()=>ctx});a.unlock();a.intro({id:'round'});a.unwrap({id:'opening'});assert.equal(sources(ctx).length,0);
+ finishResume();await Promise.resolve();a.intro({id:'round'},{elapsedMs:300});a.unwrap({id:'opening'},{elapsedMs:350});
+ assert.deepEqual(starts(ctx),[10.058]);assert.deepEqual(buffers(ctx).map(n=>n.started),[10.07,10.17]);
 });

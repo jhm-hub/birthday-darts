@@ -3,6 +3,7 @@ import {createVarietyView} from './gift-variety-view.js';
 import {createVarietyAudio} from './gift-variety-audio.js';
 import {randomInt} from './random.js';
 import {createVarietyBonusPreview} from './gift-variety-preview.js';
+import {VARIETY_REVEAL_MS,VARIETY_MANUAL_PICK_MS,VARIETY_AUTO_PICK_MS} from './gift-variety-presentation.js';
 
 // Preferences are local to this prototype. A tab's round survives reload without
 // competing with another lab tab, the private desk, or the live OBS controller.
@@ -61,8 +62,8 @@ function beginPick(cell=null){
  try{
   const cells=availableVarietyCells(round),selected=round.chainQueue[0]??cell??cells[randomInt(cells.length)];
   const beforeRound=structuredClone(round);delete beforeRound.plan;delete beforeRound.range;
-  const at=Date.now(),shot=openVariety(round,selected,at),duration=shot.automatic?2300:2500;
-  flight={...shot,beforeRound,startAt:at,revealAt:at+1000,finishAt:at+duration};reset=null;revealPlayed=null;persist();render();
+  const at=Date.now(),shot=openVariety(round,selected,at),duration=shot.automatic?VARIETY_AUTO_PICK_MS:VARIETY_MANUAL_PICK_MS;
+  flight={...shot,beforeRound,startAt:at,revealAt:at+VARIETY_REVEAL_MS,finishAt:at+duration,opening:shot.index===0&&at-round.startedAt<620};reset=null;revealPlayed=null;persist();render();
   message(shot.automatic?'Chain Reaction is opening an extra present…':'Opening the selected present…');
  }catch(e){queuedPick=null;autoplay=false;message(e.message);render();}
 }
@@ -101,7 +102,9 @@ const volumeLabel=$('#variety-volume-value');if(volumeLabel)volumeLabel.textCont
 const timer=setInterval(()=>{
  if(disposed)return;const now=Date.now();
  if(reset&&now-reset.at>=650){reset=null;render();}
+ if(round&&!round.completedAt&&now-round.startedAt<620)audio.intro(round,{elapsedMs:now-round.startedAt});
  if(flight){
+  if(now<flight.revealAt)audio.unwrap(flight,{elapsedMs:now-flight.startAt});
   if(now>=flight.revealAt&&revealPlayed!==flight.id){revealPlayed=flight.id;if(now<flight.finishAt)audio.reveal(flight,{elapsedMs:now-flight.revealAt});render();message(shotCopy(flight)+'. Total '+money(flight.totalAfter)+'.');}
   if(now>=flight.finishAt){const finishedAt=flight.finishAt;flight=null;nextAt=now+550;persist();render();
    if(round?.completedAt){autoplay=false;queuedPick=null;if(finalPlayed!==round.id){finalPlayed=round.id;if(now-finishedAt<500)audio.finale();}render();message('Round complete: '+money(round.cashCents*round.multiplier)+'. Total stays until Reset or a new round.');}

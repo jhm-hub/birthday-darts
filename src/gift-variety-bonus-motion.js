@@ -43,13 +43,14 @@ function routeSlice(route,from,to){
 }
 
 /** A short pair of segmented trails; no future prize information is consumed. */
-export function varietyChainLinks(shot,age,{rows=3,cols=3,reduced=false}={}){
+export function varietyChainLinks(shot,age,{rows=3,cols=3,reduced=false,cellPoint=null}={}){
  if(reduced||age<0||age>=VARIETY_BONUS_BEATS.chain.end)return [];
- const from=varietyCellPoint(shot?.cell,rows,cols),before=new Set(shot?.chainQueueBefore??[]);
+ const point=cell=>cellPoint?cellPoint(cell):varietyCellPoint(cell,rows,cols);
+ const from=point(shot?.cell),before=new Set(shot?.chainQueueBefore??[]);
  if(!from)return [];
  const targets=[...new Set(shot?.chainQueueAfter??[])].filter(cell=>cell!==shot.cell&&!before.has(cell)).slice(0,2);
  return targets.flatMap((cell,index)=>{
-  const to=varietyCellPoint(cell,rows,cols);if(!to)return [];
+  const to=point(cell);if(!to)return [];
   const arrival=index?VARIETY_BONUS_BEATS.chain.second:VARIETY_BONUS_BEATS.chain.first;
   const start=arrival-VARIETY_BONUS_BEATS.chain.first,progress=clamp((age-start)/(arrival-start));
   const route=routeBetween(from,to),length=route.slice(1).reduce((sum,p,i)=>sum+distance(route[i],p),0);
@@ -64,14 +65,14 @@ export function varietyChainLinks(shot,age,{rows=3,cols=3,reduced=false}={}){
 }
 
 /** Pure wall-clock state. Repeated snapshots and reloads never restart an effect. */
-export function varietyBonusMotion(shot,time,{rows=3,cols=3,reduced=false,badge={x:208,y:429}}={}){
+export function varietyBonusMotion(shot,time,{rows=3,cols=3,reduced=false,badge={x:208,y:429},cellPoint=null}={}){
  const kind=varietyBonusKind(shot),reveal=Number(shot?.revealAt),age=time-reveal;
  const empty={kind:null,active:false,revealed:false,age:0,glints:[],links:[],cellGlow:0,badgeGlow:0,badgeCharge:1,release:0,coal:{y:0,squash:0,puffs:[]}};
  if(!kind||!Number.isFinite(reveal)||!Number.isFinite(time)||age<0)return empty;
  const end=VARIETY_BONUS_BEATS[kind].end;
  const result={...empty,kind,revealed:true,age,active:!reduced&&age<end};
  if(reduced||age>=end)return result;
- const source=varietyCellPoint(shot.cell,rows,cols);if(!source)return {...result,active:false};
+ const source=cellPoint?cellPoint(shot.cell):varietyCellPoint(shot.cell,rows,cols);if(!source)return {...result,active:false};
  if(kind==='double'){
   const latch=VARIETY_BONUS_BEATS.double.latch;
   result.badgeCharge=.35+.65*ease(age/latch);
@@ -83,7 +84,7 @@ export function varietyBonusMotion(shot,time,{rows=3,cols=3,reduced=false,badge=
    return {x:mix(x,badge.x,travel)+side*4*Math.sin(Math.PI*travel),y:mix(y,badge.y,travel)-22*Math.sin(Math.PI*travel),opacity:1,size:4,color:index?'#ffc0de':'#ffe29a'};
   });
  }else if(kind==='chain'){
-  result.links=varietyChainLinks(shot,age,{rows,cols});
+  result.links=varietyChainLinks(shot,age,{rows,cols,cellPoint});
   result.cellGlow=pulse(age,0,390);
  }else if(kind==='coal'){
   const {impact,bounce,end}=VARIETY_BONUS_BEATS.coal;

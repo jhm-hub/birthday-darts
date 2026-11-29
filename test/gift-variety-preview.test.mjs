@@ -5,7 +5,7 @@ import {VARIETY_RANGES,openVariety,availableVarietyCells,validateVarietyRound} f
 const seeded=seed=>n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed/2**32*n);};
 
 test('private auditions reach the chosen bonus and keep the whole round valid in every range',()=>{
- for(const range of VARIETY_RANGES)for(const kind of ['double','chain','coal']){
+ for(const range of VARIETY_RANGES)for(const kind of ['double','chain','coal','row','column','multiply']){
   const round=createVarietyBonusPreview({kind,rangeId:range.id,now:1000,draw:seeded(42)});
   const target=round.plan[round.opened.length];assert.equal(target.kind,kind);
   const projected=validateVarietyRound(round),before=round.cashCents*round.multiplier;
