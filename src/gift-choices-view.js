@@ -1,0 +1,258 @@
+import {activeGiftSVG} from './gift-concept-art.js';
+import {giftUnwrapMotion,applyGiftUnwrap} from './gift-unwrap-motion.js';
+import {giftFinalBow} from './gift-finale-art.js';
+import {varietyBonusMotion,varietyCoalArt} from './gift-variety-bonus-motion.js';
+import {VARIETY_BONUS_BEATS,varietyBonusKind} from './gift-variety-bonus-timing.js';
+import {varietyBoardCell} from './gift-variety-board-motion.js';
+import {varietyPresentationShot,varietyTotalFlow,varietyFinalePresentation} from './gift-variety-presentation.js';
+import {giftPrizeMotion,applyGiftPrize,giftPrizeSpark} from './gift-prize-motion.js';
+import {giftBarReveal} from './gift-bar-reveal.js';
+import {giftTotalFlowArt,applyGiftTotalFlow} from './gift-total-flow.js';
+import {GIFT_INTRO_LIGHTS,giftIntroLight} from './gift-intro-motion.js';
+import {giftConfetti,pixelConfettiPath} from './gift-finale-motion.js';
+import {varietySuspenseMotion,varietyPayoffMotion} from './gift-variety-reveal-motion.js';
+
+const clamp=x=>Math.max(0,Math.min(1,x));
+const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
+export const CHOICES_DEAL_MS=650;
+export const CHOICES_DEAL_ENTER_MS=160;
+const DEAL_EXIT_MS=140,DEAL_ENTER_MS=CHOICES_DEAL_ENTER_MS;
+const dimension=value=>Number.isInteger(value)&&value>=1&&value<=5?value:3;
+
+/** Board-only projection. Accounting always comes from the committed round. */
+export function choicesPilePresentation(round,flight,deal,time,{reduced=false}={}){
+ const current=varietyPresentationShot(flight),last=varietyPresentationShot(round?.opened?.at(-1));
+ const active=!!current&&time<current.finishAt,final=round?.completedAt!=null;
+ const prior=varietyPresentationShot(deal?.previousFlight),dealAt=Number(deal?.at);
+ const age=deal&&Number.isFinite(dealAt)?time-dealAt:-1;
+ const dealing=!active&&!final&&age>=0&&age<CHOICES_DEAL_MS;
+ const outgoing=dealing&&age<DEAL_ENTER_MS;
+ // The app commits the explicit deal on its next timer tick. A completed
+ // flight still owns its pile until then; otherwise RAF could flash the new
+ // pile for one frame and switch back when the outgoing transition begins.
+ const held=current??(final?last:outgoing?prior:null);
+ const old=!!current||final||outgoing;
+ const source=old?(held?.beforeRound??(outgoing?deal?.previousRound:null)??{
+  rows:held?.rowsBefore??round?.rows,cols:held?.colsBefore??round?.cols,
+  pileId:held?.pileId??round?.pileId,startedAt:round?.startedAt,opened:round?.opened,
+ }):round;
+ const rows=dimension(source?.rows),cols=dimension(source?.cols);
+ const id=String((old?held?.pileId:null)??source?.pileId??round?.pileId??round?.id??'');
+ let intro=null;
+ if(!reduced&&!final){
+  if(dealing&&!outgoing){
+   // Reuse the original welcome wave, compressed into this explicit handoff.
+   intro={age:(age-DEAL_ENTER_MS)*620/(CHOICES_DEAL_MS-DEAL_ENTER_MS),rows,cols,selected:null};
+  }else if(!dealing&&!(source?.opened?.length)&&Number.isFinite(source?.startedAt)){
+   const introAge=time-source.startedAt;
+   if(introAge>=0&&introAge<620)intro={age:introAge,rows,cols,selected:active?current.cell:null};
+  }
+ }
+ return {id,rows,cols,old,dealing,shot:held,
+  opacity:outgoing&&!reduced?1-ease(age/DEAL_EXIT_MS):1,
+  y:outgoing&&!reduced?6*ease(age/DEAL_EXIT_MS):0,
+  layout:{rows,cols,intro,expansion:null,active:!!intro,unrevealed:active&&time<current.revealAt}};
+}
+
+function choicesBonusLabel(shot,{unrevealed=false}={}){
+ if(!shot?.automatic)return 'JUST UNWRAPPED';
+ const index=Number(shot.chainIndex);
+ if(!Number.isInteger(index)||index<1)return 'CHAIN REACTION';
+ // A newly extended cascade is part of the reward; do not advertise its new
+ // length before that reward has appeared.
+ const count=Number(unrevealed?shot.chainCountBefore??shot.beforeRound?.chainCount:shot.chainCount);
+ return Number.isInteger(count)&&count>=index?'CHAIN · '+index+' OF '+count:'CHAIN · BONUS '+index;
+}
+const cents=value=>{try{return BigInt(value??0);}catch{return 0n;}};
+function money(value){
+ const n=cents(value),sign=n<0n?'-':'',amount=n<0n?-n:n;
+ return sign+'$'+(amount/100n).toLocaleString('en-US')+(amount%100n?'.'+String(amount%100n).padStart(2,'0'):'');
+}
+function copyRound(round){return round?{...round,chainQueue:[...(round.chainQueue??[])],opened:(round.opened??[]).map(shot=>({...shot,prize:{...shot.prize}}))}:null;}
+function colorIndex(seed,cell){let h=2166136261;for(const c of seed+':'+cell)h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)%5;}
+function reward(shot){
+ const p=shot?.prize??{},kind=p.kind,base=cents(p.baseCents??p.value),awarded=cents(p.awardedCents??p.value);
+ if(kind==='cash')return {title:'+'+money(awarded),detail:base>0n&&awarded===base*2n?money(base)+' ×2 · doubled cash':'Added to your cash',cell:money(awarded),small:base>0n&&awarded===base*2n?money(base)+' ×2':'',color:'#fff0b2'};
+ if(kind==='multiply')return {title:'×'+p.value+' total boost',detail:'Every cash present counts more',cell:'×'+p.value,small:'total',color:'#dec1ff'};
+ if(kind==='double')return {title:'Double next cash',detail:'Your next cash present gets ×2',cell:'×2',small:'next cash',color:'#ffd1a1'};
+ if(kind==='chain'){const count=Math.max(1,Number(p.granted??p.value??1));return {title:'Chain reaction!',detail:count+' bonus '+(count===1?'present opens':'presents open')+' for you',cell:'+'+count,small:count===1?'open':'opens',color:'#aff2d9'};}
+ if(kind==='coal')return {title:'A little coal',detail:'Total safe · no cash lost',cell:'Coal',small:'',color:'#d2cddd'};
+ if(kind==='row')return {title:'A new row!',detail:'A bigger fresh pile, one extra pick',cell:'+1',small:'row',color:'#bfe7ff'};
+ if(kind==='column')return {title:'A new column!',detail:'A bigger fresh pile, one extra pick',cell:'+1',small:'column',color:'#ffb8db'};
+ if(kind==='extra')return {title:'+'+(p.value??1)+' extra '+(Number(p.value??1)===1?'pick':'picks'),detail:'Keep the presents coming',cell:'+'+(p.value??1),small:Number(p.value??1)===1?'pick':'picks',color:'#aff2d9'};
+ return {title:'A little surprise',detail:'Keep unwrapping',cell:'Bonus',small:'',color:'#ffb8db'};
+}
+
+/** A private renderer: it only consumes snapshots and reports a chosen cell. */
+export function createChoicesView(root,{onPick=()=>{}}={}){
+ root.classList.add('vg-screen');
+ root.innerHTML=`<section class="vg-stage" aria-label="Presents round" aria-hidden="true">
+  <svg class="vg-bonus-links" viewBox="0 0 420 460" aria-hidden="true"><g class="vg-travel-glints">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(4)}</g></svg>
+  <div class="vg-board" aria-label="Presents"></div>
+  <svg class="vg-intro-lights" viewBox="0 0 396 314" aria-hidden="true">${GIFT_INTRO_LIGHTS.map(([x,y],i)=>`<g opacity="0"><path d="M${x} ${y}h4v4h-4Z" fill="${i%3?'#f6cf86':'#ffb8d7'}"/><path d="M${x} ${y}h2v1h-2Z" fill="#fff3d5"/></g>`).join('')}</svg>
+  <svg class="vg-finish-trail" viewBox="0 0 420 460" aria-hidden="true">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(3)}</svg>
+  <svg class="vg-confetti" viewBox="0 0 420 460" aria-hidden="true">${'<path/>'.repeat(108)}</svg>
+  <div class="vg-finale" hidden><i class="vg-final-bow" aria-hidden="true">${giftFinalBow()}</i><small>ROUND COMPLETE</small><span class="vg-final-viewer"></span><strong></strong><p></p></div>
+  <div class="vg-bar"><div class="vg-bar-copy"><small class="vg-bar-label"></small><strong class="vg-bar-title"></strong><span class="vg-bar-detail"></span><div class="vg-meta"><span class="vg-picks"></span><span class="vg-total-multiplier" hidden></span><span class="vg-double-pending" hidden>Next cash ×2</span></div></div><div class="vg-bank"><small>TOTAL</small><strong>$0</strong></div></div>
+ </section>`;
+ const $=selector=>root.querySelector(selector),stage=$('.vg-stage'),board=$('.vg-board'),bar=$('.vg-bar'),finale=$('.vg-finale');
+ const travelGlints=[...root.querySelectorAll('.vg-travel-glints path')];
+ const introLights=[...root.querySelectorAll('.vg-intro-lights g')],finishGlints=[...root.querySelectorAll('.vg-finish-trail path')],confetti=[...root.querySelectorAll('.vg-confetti path')];
+ bar.insertAdjacentHTML('beforeend',giftTotalFlowArt());const bankArt=$('.gift-total-flow');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),buttons=new Map();
+ let state={round:null,flight:null,reset:null,deal:null},before=null,identity=null,raf=0,disposed=false,lastFlightId=null;
+ let frozen=null;
+ const resize=()=>{const width=root.clientWidth||420,height=root.clientHeight||width*460/420;stage.style.transform=`translate(-50%,-50%) scale(${Math.min(width/420,height/460)})`;if(frozen)frozen.style.transform=stage.style.transform;};
+ const observer=new ResizeObserver(resize);observer.observe(root);resize();
+ const motionChange=()=>render();reduced.addEventListener?.('change',motionChange);
+ function render(){
+  cancelAnimationFrame(raf);if(disposed)return;
+  const now=Date.now(),reset=state.round?null:state.reset,fadeAge=reset?now-reset.at:0;
+  if(reset&&frozen){
+   frozen.style.opacity=String(reduced.matches?0:1-ease(fadeAge/600));
+   stage.hidden=true;stage.setAttribute('aria-hidden','true');root.dataset.phase='resetting';
+   if(!reduced.matches&&fadeAge<600){raf=requestAnimationFrame(render);return;}
+   frozen.remove();frozen=null;
+  }
+  const round=state.round;
+  if(!round){stage.hidden=true;stage.setAttribute('aria-hidden','true');root.dataset.phase='idle';return;}
+  stage.hidden=false;stage.setAttribute('aria-hidden','false');
+  const flight=state.flight,active=flight&&now<flight.finishAt,unrevealed=active&&now<flight.revealAt;
+  const shown=unrevealed&&before?.id===round.id?before:round;
+  const pile=choicesPilePresentation(round,flight,state.deal,now,{reduced:reduced.matches});
+  const finished=round.completedAt!=null&&!active;
+  const {rows,cols,layout}=pile;
+  const endingFlight=varietyPresentationShot(flight??round.opened?.at(-1));
+  const ending=varietyFinalePresentation(round,endingFlight?{...endingFlight,rowsAfter:rows,colsAfter:cols}:null,now,{reduced:reduced.matches});
+  const collection=varietyTotalFlow(round,flight,now,{reduced:reduced.matches});
+  const opened=new Map(pile.shot&&now>=pile.shot.revealAt?[[pile.shot.cell,pile.shot]]:[]);
+  const queue=!pile.old&&!active?(round.chainQueue??[]):[];
+  const chainRemaining=Number(unrevealed?(before?.chainRemaining??flight.chainRemainingBefore??0):(round.chainRemaining??queue.length));
+  const pileIdentity=round.id+':'+pile.id;
+  if(identity!==pileIdentity){board.replaceChildren();buttons.clear();identity=pileIdentity;}
+  const cellPoint=cell=>{const [r,c]=String(cell).split(':').map(Number);if(!Number.isInteger(r)||!Number.isInteger(c)||r<0||c<0||r>=rows||c>=cols)return null;const p=varietyBoardCell(r,c,rows,cols,layout);return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7-p.height*.24*p.sy+p.y};};
+  // Chain destinations belong to later piles, not unchosen gifts in this one.
+  const bonusFlight=active&&flight.prize?.kind==='chain'?{...flight,chainQueueAfter:[]}:active?flight:null;
+  let bonus=varietyBonusMotion(bonusFlight,now,{rows,cols,reduced:reduced.matches,cellPoint});
+  const suspense=varietySuspenseMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
+  const payoff=varietyPayoffMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
+  stage.dataset.suspense=String(suspense.active);
+  board.style.setProperty('--vg-cols',cols);board.style.setProperty('--vg-rows',rows);
+  board.style.opacity=String(ending.boardOpacity*pile.opacity);board.style.transform=`translateY(${pile.y}px)`;
+  introLights.forEach((g,i)=>g.setAttribute('opacity',String(giftIntroLight(i,layout.intro))));
+  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+   const cell=row+':'+col,shot=opened.get(cell),selected=active&&flight.cell===cell,queued=!shot&&queue.includes(cell);
+   let button=buttons.get(cell);
+   if(!button){
+    button=document.createElement('button');button.type='button';button.className='vg-cell';button.dataset.cell=cell;
+    button.innerHTML=activeGiftSVG(colorIndex(String(round.colorSeed??round.id)+':'+pile.id,cell))+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span>'+varietyCoalArt()+'<span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
+    button.addEventListener('click',()=>onPick(cell));board.append(button);buttons.set(cell,button);
+   }
+   const arrival=varietyBoardCell(row,col,rows,cols,layout);
+   Object.assign(button.style,{left:arrival.left+'px',top:arrival.top+'px',width:arrival.width+'px',height:arrival.height+'px',transform:`translate(${arrival.x}px,${arrival.y}px) scale(${arrival.sx},${arrival.sy})`});
+   button.style.setProperty('--vg-arrival-opacity',String(arrival.opacity));button.style.setProperty('--vg-spawn-opacity',String(arrival.spark));button.style.setProperty('--vg-spawn-radius',arrival.radius+'px');button.classList.toggle('vg-new',pile.dealing&&!pile.old);
+   button.classList.toggle('vg-selected',selected);button.classList.toggle('vg-opening',selected);button.classList.toggle('vg-opened',!!shot);button.classList.toggle('vg-queued',queued);button.classList.toggle('vg-queue-next',queued&&queue[0]===cell);
+   button.classList.toggle('vg-bonus-opening',selected&&!!flight.automatic);
+   const chainArrival=bonus.links.find(link=>link.cell===cell);
+   button.style.setProperty('--vg-chain-arrival',String(chainArrival?.arrival??0));
+   button.style.setProperty('--vg-cell-glow',String(selected?Math.max(bonus.cellGlow,payoff.glow):0));
+   button.style.setProperty('--vg-suspense-glow',String(selected?suspense.glow:0));
+   const revealGlints=selected?(unrevealed?suspense.glints:payoff.glints):[];
+   [...button.querySelectorAll('.vg-reveal-glints i')].forEach((star,i)=>{const p=revealGlints[i];star.style.opacity=String(p?.opacity??0);if(p){star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.width=p.size+'px';star.style.height=p.size+'px';star.style.background=p.color;}});
+   button.disabled=!!shot||!!flight||pile.dealing||finished||chainRemaining>0||Number(round.remaining)<=0;
+   button.dataset.pileId=pile.id;
+   button.setAttribute('aria-label',shot?'Opened present: '+reward(shot).title:'Open present, row '+(row+1)+', column '+(col+1));
+   const copy=shot?reward(shot):null;
+   button.dataset.kind=shot?.prize.kind??'';button.style.setProperty('--vg-reward',copy?.color??'#ffe6ba');
+   button.querySelector('.vg-prize strong').textContent=copy?.cell??'';button.querySelector('.vg-prize small').textContent=copy?.small??'';
+   const font=Math.min(37,Math.max(12,(arrival.width-8)/(Math.max(2,copy?.cell.length??2)*.59)),arrival.height*.4);
+   button.style.setProperty('--vg-prize-size',font+'px');button.style.setProperty('--vg-detail-size',Math.max(10,Math.min(14,arrival.height*.19))+'px');
+   applyGiftUnwrap(button,giftUnwrapMotion(selected?flight:null,now,{opened:!!shot,reduced:reduced.matches,opening:selected&&!!flight.opening}));
+   const prize=giftPrizeMotion(selected?flight:shot?pile.shot:null,now,{reduced:reduced.matches});applyGiftPrize(button,prize);
+   if(selected&&payoff.active)button.style.setProperty('--prize-scale',String(payoff.scale));
+   button.dataset.prizeVisible=String(!!shot&&prize.visible);
+   [...button.querySelectorAll('.vg-prize-glints i')].forEach((star,i)=>{const p=giftPrizeSpark(i,prize.age,{reduced:reduced.matches});star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.opacity=String(selected&&prize.visible&&!varietyBonusKind(flight)?p.opacity:0);});
+   const coal=selected&&bonus.kind==='coal'?bonus.coal:{y:0,squash:0,puffs:[]};
+   button.style.setProperty('--vg-coal-y',coal.y+'px');button.style.setProperty('--vg-coal-squash',String(coal.squash));
+   [...button.querySelectorAll('.vg-coal i')].forEach((puff,i)=>{
+    const p=coal.puffs[i];puff.style.opacity=String(p?.opacity??0);
+    puff.style.transform=`translate(${p?.x??0}px,${p?.y??0}px) scale(${p?.scale??1})`;
+   });
+   button.style.setProperty('--vg-spark','0');
+  }
+  for(const [cell,button] of buttons){const [r,c]=cell.split(':').map(Number);button.hidden=r>=rows||c>=cols;}
+  board.classList.toggle('vg-board-busy',!!active);stage.classList.toggle('vg-finished',finished);
+  const bank=collection.total,multiplier=collection.multiplier;
+  const pending=unrevealed?(flight.nextCashMultiplierBefore??shown.nextCashMultiplier??1):(round.nextCashMultiplier??1);
+  const remaining=Number(shown.remaining??0);
+  const fresh=!active&&!finished&&pile.dealing;
+  const last=varietyPresentationShot((round.opened??[]).at(-1)),announcement=active&&!unrevealed?flight:!active&&!finished&&!fresh&&last&&now<last.finishAt+200?last:null;
+  const copy=announcement?reward(announcement):null;
+  $('.vg-bar-label').textContent=copy?(announcement.automatic?choicesBonusLabel(announcement):announcement.prize.kind==='multiply'?'TOTAL BOOST':announcement.prize.kind==='chain'?'BONUS PRESENTS UNLOCKED':choicesBonusLabel(announcement)):active&&flight.automatic?choicesBonusLabel(flight,{unrevealed:true}):fresh?(chainRemaining>0?'CHAIN REACTION':'NEXT CHOICE'):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'FAITH’S PRESENTS';
+  $('.vg-bar-title').textContent=copy?.title??(fresh?'Fresh presents':active?(flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
+  $('.vg-bar-title').title=$('.vg-bar-title').textContent;
+  const longName=!copy&&!active&&!fresh&&!!round.viewer&&round.viewer.length>20;
+  bar.classList.toggle('vg-long-name',longName);
+  $('.vg-bar-title').style.fontSize=longName?'17px':Math.min(22,218/(Math.max(1,$('.vg-bar-title').textContent.length)*.55))+'px';
+  $('.vg-bar-detail').textContent=copy?.detail??(fresh?(chainRemaining>0?'Another bonus surprise is on its way':'A new pile. Choose your next surprise.'):finished?'A little magic, all yours.':active?(flight.automatic?'The chain keeps going':'Let’s see what’s inside'):chainRemaining>0?'More bonus presents on the way':'Choose any wrapped present');
+  if(copy&&collection.pending)$('.vg-bar-detail').textContent=collection.kind==='cash'?'Into your total…':'Boosting your whole total…';
+  $('.vg-bar-detail').style.fontSize=Math.min(12,218/(Math.max(1,$('.vg-bar-detail').textContent.length)*.51))+'px';
+  $('.vg-picks').textContent=finished?'Round complete':remaining+' '+(remaining===1?'pick':'picks')+' left';
+  $('.vg-total-multiplier').hidden=finished||cents(multiplier)<=1n;$('.vg-total-multiplier').textContent='×'+String(multiplier??1)+' total';
+  const badge=$('.vg-double-pending'),release=bonus.kind==='boostedCash'&&bonus.age<VARIETY_BONUS_BEATS.boostedCash.end;
+  badge.hidden=finished||(cents(pending)<=1n&&!release);badge.textContent=release?'×2 applied':'Next cash ×2';
+  badge.classList.toggle('vg-double-used',release);
+  bar.classList.toggle('vg-has-double',!badge.hidden);bar.classList.toggle('vg-announcing',!!copy);
+  const barMotion=giftBarReveal(announcement?{shot:announcement,until:announcement.finishAt+200}:null,now,{reduced:reduced.matches});
+  bar.style.setProperty('--vg-title-opacity',String(copy?barMotion.opacity:1));bar.style.setProperty('--vg-detail-opacity',String(copy?barMotion.detail:1));bar.style.setProperty('--vg-title-y',(copy?barMotion.titleY:0)+'px');
+  bar.style.setProperty('--vg-bank-impact',String(collection.impact));applyGiftTotalFlow(bankArt,collection);
+  // Measure the stationary badge in logical stage coordinates. The same flight
+  // resumes at its actual age after every snapshot, resize, or restored tab.
+  if(!badge.hidden&&bonus.kind==='double'){
+   const stageRect=stage.getBoundingClientRect(),badgeRect=badge.getBoundingClientRect(),scale=stageRect.width/420;
+   if(scale>0)bonus=varietyBonusMotion(bonusFlight,now,{rows,cols,reduced:reduced.matches,cellPoint,badge:{x:(badgeRect.left+badgeRect.width/2-stageRect.left)/scale,y:(badgeRect.top+badgeRect.height/2-stageRect.top)/scale}});
+  }
+  badge.style.setProperty('--vg-badge-glow',String(bonus.badgeGlow));badge.style.setProperty('--vg-badge-charge',String(bonus.badgeCharge));
+  badge.style.setProperty('--vg-badge-release',String(bonus.release));
+  stage.dataset.bonus=bonus.kind??'';
+  const glints=bonus.kind==='chain'?bonus.links.filter(link=>link.opacity>0).map(link=>({...link.head,opacity:link.opacity,size:3,color:'#b9ffe5'})):bonus.glints;
+  travelGlints.forEach((glint,i)=>{const p=glints[i];glint.setAttribute('opacity',String(p?.opacity??0));if(p){glint.setAttribute('transform',`translate(${p.x} ${p.y}) scale(${p.size/4})`);glint.setAttribute('fill',p.color);}});
+  bar.style.setProperty('--vg-reward',copy?.color??'#ffb8db');
+  $('.vg-bank strong').textContent=money(bank);$('.vg-bank strong').style.fontSize=Math.min(34,112/(money(collection.fitTotal).length*.6))+'px';
+  root.dataset.totalFlow=collection.pending?'pending':'settled';
+  finale.hidden=!ending.visible;
+  finishGlints.forEach((path,i)=>{const p=ending.glints[i];path.setAttribute('opacity',String(p?.opacity??0));if(p)path.setAttribute('transform',`translate(${p.x} ${p.y}) scale(${p.size/4})`);});
+  confetti.forEach((path,i)=>{const p=ending.visible&&ending.active&&!reduced.matches?giftConfetti(round.id,i,ending.age-80,1):null;path.setAttribute('d',p?pixelConfettiPath(p):'');if(p){const clear=ease((p.x-65)/20)*ease((355-p.x)/20)*ease((p.y-115)/20)*ease((325-p.y)/20);path.setAttribute('opacity',String(p.opacity*(1-.92*clear)));path.setAttribute('fill',['#ffe4a2','#ffafd1','#c7b2ef','#afe4d0','#c3ddff'][p.color]);}});
+  if(ending.visible){
+   finale.style.opacity=String(ending.contentOpacity);finale.style.transform=`translateY(${ending.contentY}px)`;
+   $('.vg-final-bow').style.transform=`translateY(${ending.crestY}px) scale(${ending.crestScale})`;
+   $('.vg-final-viewer').textContent=round.viewer?round.viewer+'’s total':'Your round total';
+   $('.vg-finale>strong').textContent=money(bank);$('.vg-finale>strong').style.fontSize=Math.min(66,350/(money(bank).length*.61))+'px';
+   $('.vg-finale>p').textContent=money(round.cashCents)+' collected'+(cents(round.multiplier)>1n?' × '+round.multiplier:'')+' · '+round.opened.length+' presents opened';
+  }
+  root.dataset.phase=finished?'total':active?'unwrapping':pile.dealing?'dealing':chainRemaining>0?'chain':'ready';
+  root.dataset.pileId=pile.id;root.dataset.dealing=String(pile.dealing);root.dataset.chainRemaining=String(chainRemaining);
+  root.dataset.displayedTotal=String(bank);root.dataset.rows=String(rows);root.dataset.cols=String(cols);
+  if(active||layout.active||ending.active||announcement||pile.dealing)raf=requestAnimationFrame(render);
+ }
+ function update({round=null,flight=null,reset=null,deal=null}={}){
+  if(disposed)return;
+  const nextFlight=varietyPresentationShot(flight?{...(flight.shot??{}),...flight}:null);
+  const flightId=nextFlight?.id??(nextFlight?nextFlight.cell+':'+nextFlight.startAt:null);
+  if(flightId!==lastFlightId&&nextFlight){
+   before=copyRound(nextFlight.beforeRound??(state.round?.id===round?.id?state.round:null));
+   if(!before&&round){before=copyRound(round);before.opened=before.opened.filter(shot=>shot.id!==nextFlight.id);before.cashCents=nextFlight.cashCentsBefore;before.multiplier=nextFlight.multiplierBefore;before.nextCashMultiplier=nextFlight.nextCashMultiplierBefore;before.rows=nextFlight.rowsBefore??before.rows;before.cols=nextFlight.colsBefore??before.cols;before.remaining=nextFlight.remainingBefore??before.remaining;before.chainQueue=[...(nextFlight.chainQueueBefore??[])];before.completedAt=null;before.pileId=nextFlight.pileId??before.pileId;before.chainRemaining=nextFlight.chainRemainingBefore??before.chainRemaining;}
+   lastFlightId=flightId;
+   if(before)nextFlight.beforeRound=copyRound(before);
+  }
+  if(!nextFlight)lastFlightId=null;
+  if(!round&&reset&&state.round&&!frozen){
+   render();frozen=stage.cloneNode(true);frozen.classList.add('vg-reset-snapshot');frozen.setAttribute('aria-hidden','true');
+   for(const button of frozen.querySelectorAll('button')){button.disabled=true;button.tabIndex=-1;}
+   root.append(frozen);
+  }
+  if(round&&frozen){frozen.remove();frozen=null;}
+  state={round:copyRound(round),flight:nextFlight,reset,deal:deal?{...deal,previousRound:copyRound(deal.previousRound),previousFlight:varietyPresentationShot(deal.previousFlight)}:null};render();
+ }
+ return {update,dispose(){disposed=true;cancelAnimationFrame(raf);observer.disconnect();reduced.removeEventListener?.('change',motionChange);root.replaceChildren();}};
+}
