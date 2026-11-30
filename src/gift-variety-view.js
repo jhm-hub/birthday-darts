@@ -10,6 +10,7 @@ import {giftBarReveal} from './gift-bar-reveal.js';
 import {giftTotalFlowArt,applyGiftTotalFlow} from './gift-total-flow.js';
 import {GIFT_INTRO_LIGHTS,giftIntroLight} from './gift-intro-motion.js';
 import {giftConfetti,pixelConfettiPath} from './gift-finale-motion.js';
+import {varietySuspenseMotion,varietyPayoffMotion} from './gift-variety-reveal-motion.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -79,6 +80,9 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
   if(identity!==round.id){board.replaceChildren();buttons.clear();identity=round.id;}
   const cellPoint=cell=>{const [r,c]=String(cell).split(':').map(Number);if(!Number.isInteger(r)||!Number.isInteger(c)||r<0||c<0||r>=rows||c>=cols)return null;const p=varietyBoardCell(r,c,rows,cols,layout);return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7-p.height*.24*p.sy+p.y};};
   let bonus=varietyBonusMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches,cellPoint});
+  const suspense=varietySuspenseMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
+  const payoff=varietyPayoffMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
+  stage.dataset.suspense=String(suspense.active);
   board.style.setProperty('--vg-cols',cols);board.style.setProperty('--vg-rows',rows);
   board.style.opacity=String(ending.boardOpacity);
   introLights.forEach((g,i)=>g.setAttribute('opacity',String(giftIntroLight(i,layout.intro))));
@@ -87,7 +91,7 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
    let button=buttons.get(cell);
    if(!button){
     button=document.createElement('button');button.type='button';button.className='vg-cell';button.dataset.cell=cell;
-    button.innerHTML=activeGiftSVG(colorIndex(String(round.colorSeed??round.id),cell))+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span>'+varietyCoalArt()+'<span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
+    button.innerHTML=activeGiftSVG(colorIndex(String(round.colorSeed??round.id),cell))+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span>'+varietyCoalArt()+'<span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
     button.addEventListener('click',()=>onPick(cell));board.append(button);buttons.set(cell,button);
    }
    const arrival=varietyBoardCell(row,col,rows,cols,layout);
@@ -97,7 +101,10 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
    button.classList.toggle('vg-bonus-opening',selected&&!!flight.automatic);
    const chainArrival=bonus.links.find(link=>link.cell===cell);
    button.style.setProperty('--vg-chain-arrival',String(chainArrival?.arrival??0));
-   button.style.setProperty('--vg-cell-glow',String(selected?bonus.cellGlow:0));
+   button.style.setProperty('--vg-cell-glow',String(selected?Math.max(bonus.cellGlow,payoff.glow):0));
+   button.style.setProperty('--vg-suspense-glow',String(selected?suspense.glow:0));
+   const revealGlints=selected?(unrevealed?suspense.glints:payoff.glints):[];
+   [...button.querySelectorAll('.vg-reveal-glints i')].forEach((star,i)=>{const p=revealGlints[i];star.style.opacity=String(p?.opacity??0);if(p){star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.width=p.size+'px';star.style.height=p.size+'px';star.style.background=p.color;}});
    button.disabled=!!shot||!!active||finished||!!queue.length||Number(round.remaining)<=0;
    button.setAttribute('aria-label',shot?'Opened present: '+reward(shot).title:'Open present, row '+(row+1)+', column '+(col+1));
    const copy=shot?reward(shot):null;
@@ -107,6 +114,7 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
    button.style.setProperty('--vg-prize-size',font+'px');button.style.setProperty('--vg-detail-size',Math.max(10,Math.min(14,arrival.height*.19))+'px');
    applyGiftUnwrap(button,giftUnwrapMotion(selected?flight:null,now,{opened:!!shot,reduced:reduced.matches,opening:selected&&!!flight.opening}));
    const prize=giftPrizeMotion(selected?flight:null,now,{reduced:reduced.matches});applyGiftPrize(button,prize);
+   if(selected&&payoff.active)button.style.setProperty('--prize-scale',String(payoff.scale));
    button.dataset.prizeVisible=String(!!shot&&prize.visible);
    [...button.querySelectorAll('.vg-prize-glints i')].forEach((star,i)=>{const p=giftPrizeSpark(i,prize.age,{reduced:reduced.matches});star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.opacity=String(selected&&prize.visible&&!varietyBonusKind(flight)?p.opacity:0);});
    const coal=selected&&bonus.kind==='coal'?bonus.coal:{y:0,squash:0,puffs:[]};
@@ -124,7 +132,7 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
   const remaining=Number(shown.remaining??0);
   const last=varietyPresentationShot((round.opened??[]).at(-1)),announcement=active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
   const copy=announcement?reward(announcement):null;
-  $('.vg-bar-label').textContent=copy?varietyBonusLabel(announcement):active&&flight.automatic?varietyBonusLabel(flight):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'FAITH’S PRESENTS';
+  $('.vg-bar-label').textContent=copy?(announcement.automatic?varietyBonusLabel(announcement):announcement.prize.kind==='multiply'?'TOTAL BOOST':announcement.prize.kind==='chain'?'BONUS PRESENTS UNLOCKED':varietyBonusLabel(announcement)):active&&flight.automatic?varietyBonusLabel(flight):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'FAITH’S PRESENTS';
   $('.vg-bar-title').textContent=copy?.title??(active?(flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!!round.viewer&&round.viewer.length>20;
@@ -173,8 +181,7 @@ export function createVarietyView(root,{onPick=()=>{}}={}){
  }
  function update({round=null,flight=null,reset=null}={}){
   if(disposed)return;
-  const nextFlight=flight?{...(flight.shot??{}),...flight}:null;
-  if(nextFlight){nextFlight.finishAt??=nextFlight.startAt+2000;nextFlight.revealAt??=nextFlight.startAt+850;}
+  const nextFlight=varietyPresentationShot(flight?{...(flight.shot??{}),...flight}:null);
   const flightId=nextFlight?.id??(nextFlight?nextFlight.cell+':'+nextFlight.startAt:null);
   if(flightId!==lastFlightId&&nextFlight){
    before=copyRound(nextFlight.beforeRound??(state.round?.id===round?.id?state.round:null));

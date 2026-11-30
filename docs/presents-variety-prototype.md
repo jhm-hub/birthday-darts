@@ -57,6 +57,19 @@ These changes restore motion and sound within the existing compact footprint.
 Reduced motion keeps the same results and collection timing with static reveals.
 The game rules, amount calculations, ranges and original live game are unchanged.
 
+## Suspense and bonus accents — November 30
+
+New openings have a brief additional 300 ms before the prize appears. The same
+small glints, glow and quiet sound apply to every outcome, with a still breath
+just before the reveal. They do not hint at the hidden prize. The reading time
+after reveal stays unchanged, and older saved openings retain their own timing.
+
+Multiplier and Chain reveals now have a stronger two-beat highlight around the
+selected present. Chain then connects to its two reserved presents in sequence,
+with a separate sound at each arrival. These accents stay inside the existing
+footprint and clear of the prize text; the amounts and bonus rules are unchanged.
+Reset and a new round remain available throughout the suspense and reveal.
+
 ## Rules being tested
 
 - Every game begins with three picks. Round lengths, expansion positions,

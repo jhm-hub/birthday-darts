@@ -1,11 +1,14 @@
 // Presentation clocks and exact before/after accounting for the isolated lab.
 // Variety awards immediately, so original-game projection helpers must not run.
-export const VARIETY_REVEAL_MS=1000;
-export const VARIETY_MANUAL_PICK_MS=2500;
-export const VARIETY_AUTO_PICK_MS=2300;
+export const VARIETY_REVEAL_MS=1300;
+export const VARIETY_MANUAL_PICK_MS=2800;
+export const VARIETY_AUTO_PICK_MS=2600;
 export const VARIETY_CASH_BANK_MS=620;
 export const VARIETY_MULTIPLIER_BANK_MS=720;
 
+// Historical shots saved only openedAt. Never retime those records when the
+// current opening changes; newly created shots persist all three exact clocks.
+const LEGACY_REVEAL_MS=1000,LEGACY_MANUAL_PICK_MS=2500,LEGACY_AUTO_PICK_MS=2300;
 const BANK_SETTLE_MS=180,FINALE_MS=2800;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -17,8 +20,8 @@ export function varietyPresentationShot(shot){
  const startAt=clock(shot.startAt)?shot.startAt:clock(shot.openedAt)?shot.openedAt:null;
  if(startAt===null)return null;
  return {...shot,startAt,
-  revealAt:clock(shot.revealAt)?shot.revealAt:startAt+VARIETY_REVEAL_MS,
-  finishAt:clock(shot.finishAt)?shot.finishAt:startAt+(shot.automatic?VARIETY_AUTO_PICK_MS:VARIETY_MANUAL_PICK_MS)};
+  revealAt:clock(shot.revealAt)?shot.revealAt:startAt+LEGACY_REVEAL_MS,
+  finishAt:clock(shot.finishAt)?shot.finishAt:startAt+(shot.automatic?LEGACY_AUTO_PICK_MS:LEGACY_MANUAL_PICK_MS)};
 }
 
 function integer(value,fallback){

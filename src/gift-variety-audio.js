@@ -18,7 +18,10 @@ const voices={
  charge:[[1,1,1,'triangle'],[2.03,.12,.55,'sine']],
  metal:[[1,1,1,'sine'],[2.71,.17,.36,'sine'],[4.08,.035,.19,'sine']],
  relay:[[1,1,1,'triangle'],[3.43,.15,.42,'sine']],
- wood:[[1,1,1,'sine'],[2.69,.18,.4,'sine'],[5.17,.03,.2,'sine']]
+ wood:[[1,1,1,'sine'],[2.69,.18,.4,'sine'],[5.17,.03,.2,'sine']],
+ jewel:[[1,1,1,'triangle'],[2,.16,.5,'sine'],[3,.045,.28,'sine'],[.5,.18,.8,'sine']],
+ link:[[1,1,1,'triangle'],[2.41,.15,.38,'sine'],[.5,.14,.7,'sine']],
+ anticipation:[[1,1,1,'sine'],[2.013,.12,.55,'sine']]
 };
 
 // Pure score data is also used by OfflineAudioContext QA. Times are milliseconds
@@ -32,9 +35,9 @@ export function varietyRevealScore(shotOrPrize){
   note(b.latch,1400,180,.038,'metal','latch')
  ];
  if(kind==='chain')return [
-  note(b.start,270,48,.018,'relay','start'),
-  note(b.first,980,80,.034,'metal','first'),
-  note(b.second,1320,110,.032,'metal','second')
+  note(b.impact,440,130,.035,'link','start',{holdMs:10}),
+  note(b.first,980,140,.039,'metal','first',{holdMs:8}),
+  note(b.second,1320,180,.04,'metal','second',{holdMs:8})
  ];
  if(kind==='coal')return [
   note(b.impact,220,105,.034,'wood','impact',{endFrequency:185}),
@@ -47,7 +50,10 @@ export function varietyRevealScore(shotOrPrize){
   note(b.second,1568,140,.036,'metal','second'),
   note(VARIETY_CASH_BANK_MS,1568,105,.018,'metal','bank')
  ];
- if(prize.kind==='multiply')return [note(190,784,150,.055,'triangle','reveal'),note(VARIETY_MULTIPLIER_BANK_MS,1568,200,.04,'triangle','bank')];
+ if(prize.kind==='multiply')return [
+  note(VARIETY_BONUS_BEATS.multiply.impact,784,210,.045,'jewel','impact',{holdMs:18}),
+  note(VARIETY_MULTIPLIER_BANK_MS,1568,190,.038,'jewel','bank',{holdMs:10})
+ ];
  if(['extra','row','column'].includes(prize.kind)){
   const contacts=varietyExpansionContactTimes(shotOrPrize?.prize?shotOrPrize:null);
   const score=[note(180,660,100,.034,'triangle','reveal')];
@@ -85,7 +91,8 @@ export function scheduleVarietyScore(ctx,score,{start=ctx.currentTime,elapsedMs=
   const at=start+Math.max(0,delayMs)/1000;
   for(const [ratio,level,decay,type]of voices[n.voice]??voices.sine){
    const source=ctx.createOscillator(),envelope=ctx.createGain();
-   const length=Math.max(.018,n.lengthMs*decay/1000),attack=Math.min(.006,length*.18);
+   const length=Math.max(.018,n.lengthMs*decay/1000),attack=Math.min((n.attackMs??6)/1000,length*(n.attackMs==null?.18:.4));
+   const hold=Math.min(Math.max(0,(n.holdMs??0)*decay/1000),length-attack-.006);
    const gain=n.gain*level,floor=Math.min(.0001,gain*.01),end=at+length;
    source.type=type;source.frequency.setValueAtTime(n.frequency*ratio,at);
    if(n.endFrequency)source.frequency.exponentialRampToValueAtTime(n.endFrequency*ratio,at+length*.8);
@@ -93,6 +100,7 @@ export function scheduleVarietyScore(ctx,score,{start=ctx.currentTime,elapsedMs=
    // future automation so cancelAndHold before this contact cannot expose 1.
    envelope.gain.value=0;envelope.gain.setValueAtTime(0,at);
    envelope.gain.linearRampToValueAtTime(gain,at+attack);
+   if(hold>0)envelope.gain.setValueAtTime(gain,at+attack+hold);
    envelope.gain.exponentialRampToValueAtTime(floor,end);
    envelope.gain.linearRampToValueAtTime(0,end+RELEASE_SECONDS);
    source.connect(envelope).connect(destination);
@@ -100,7 +108,8 @@ export function scheduleVarietyScore(ctx,score,{start=ctx.currentTime,elapsedMs=
     gainAt(time){
      if(time<=at||time>=end+RELEASE_SECONDS)return 0;
      if(time<at+attack)return gain*(time-at)/attack;
-     if(time<end)return gain*(floor/gain)**((time-at-attack)/(length-attack));
+     if(time<at+attack+hold)return gain;
+     if(time<end)return gain*(floor/gain)**((time-at-attack-hold)/(length-attack-hold));
      return floor*(1-(time-end)/RELEASE_SECONDS);
     }};
    source.onended=()=>entry.nodes.forEach(node=>node.disconnect());
@@ -117,10 +126,22 @@ export function varietyUnwrapCues(opening=false){
  }));
 }
 
+// One outcome-independent breath in the longer opening, not a rolling bed.
+// Old stored clocks stay unchanged. A late join shortens or skips this accent
+// so its complete tail, including the compressor's lookahead, clears reveal.
+export function varietySuspenseScore(revealMs=1000,elapsedMs=0){
+ if(!Number.isFinite(revealMs)||revealMs<=1000||!Number.isFinite(elapsedMs)||elapsedMs<0)return [];
+ const atMs=850;
+ if(elapsedMs>atMs+VARIETY_AUDIO_LATE_TOLERANCE_MS)return [];
+ const lengthMs=Math.min(190,revealMs-Math.max(atMs,elapsedMs)-80-12-8);
+ if(lengthMs<70)return [];
+ return [note(atMs,330,lengthMs,.014,'anticipation','suspense',{endFrequency:440,attackMs:35})];
+}
+
 const foleyBuffers=new WeakMap();
 // Reuse the deterministic paper/air-pocket PCM, but give each source a zeroed,
 // cancellable envelope: a Reset before a future rustle must stay silent.
-export function scheduleVarietyUnwrap(ctx,{start=ctx.currentTime,elapsedMs=0,destination=ctx.destination,track=()=>{},opening=false}={}){
+export function scheduleVarietyUnwrap(ctx,{start=ctx.currentTime,elapsedMs=0,destination=ctx.destination,track=()=>{},opening=false,revealMs=1000}={}){
  const scheduled=[];
  if(!Number.isFinite(elapsedMs)||elapsedMs<0)return scheduled;
  let cache=foleyBuffers.get(ctx);if(!cache){cache=new Map();foleyBuffers.set(ctx,cache);}
@@ -145,6 +166,7 @@ export function scheduleVarietyUnwrap(ctx,{start=ctx.currentTime,elapsedMs=0,des
   source.onended=()=>entry.nodes.forEach(node=>node.disconnect());track(entry);scheduled.push(entry);
   source.start(at);source.stop(end+.003);
  }
+ scheduled.push(...scheduleVarietyScore(ctx,varietySuspenseScore(revealMs,elapsedMs),{start,elapsedMs,destination,track}));
  return scheduled;
 }
 
@@ -217,7 +239,8 @@ export function createVarietyAudio({createContext=()=>{
   if(volume&&(!context||context.state!=='running'))return;
   if(!consume('unwrap',flight))return;
   if(!context||context.state!=='running'||!volume)return;
-  scheduleVarietyUnwrap(context,{elapsedMs,destination:master,track,opening:!!flight.opening});
+  const revealMs=Number.isFinite(flight.startAt)&&Number.isFinite(flight.revealAt)?flight.revealAt-flight.startAt:1000;
+  scheduleVarietyUnwrap(context,{elapsedMs,destination:master,track,opening:!!flight.opening,revealMs});
  }
  return {unlock,reveal,intro,unwrap,stop,
   setVolume(value){

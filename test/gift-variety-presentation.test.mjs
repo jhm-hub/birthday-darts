@@ -11,10 +11,17 @@ const cash={id:'cash',cell:'2:1',openedAt:10000,automatic:false,prize:{kind:'cas
 const multiply={...cash,id:'multiply',prize:{kind:'multiply',value:4},totalBefore:15400,totalAfter:61600,multiplierBefore:2,multiplierAfter:8};
 const roundFor=shot=>({id:'round',cashCents:shot.totalAfter/shot.multiplierAfter,multiplier:shot.multiplierAfter,
  rows:3,cols:3,opened:[shot],completedAt:null});
-const atAge=(shot,age)=>shot.openedAt+VARIETY_REVEAL_MS+age;
+const atAge=(shot,age)=>varietyPresentationShot(shot).revealAt+age;
+const currentShot=(shot,automatic=shot.automatic)=>({...shot,automatic,startAt:shot.openedAt,
+ revealAt:shot.openedAt+VARIETY_REVEAL_MS,finishAt:shot.openedAt+(automatic?VARIETY_AUTO_PICK_MS:VARIETY_MANUAL_PICK_MS)});
+
+test('new openings add a 300 ms opening hold while keeping manual and automatic reading time',()=>{
+ assert.equal(VARIETY_REVEAL_MS,1300);assert.equal(VARIETY_MANUAL_PICK_MS,2800);assert.equal(VARIETY_AUTO_PICK_MS,2600);
+ assert.equal(VARIETY_MANUAL_PICK_MS-VARIETY_REVEAL_MS,1500);
+ assert.equal(VARIETY_AUTO_PICK_MS-VARIETY_REVEAL_MS,1300);
+});
 
 test('old manual and automatic shots recover their distinct stable presentation clocks',()=>{
- assert.equal(VARIETY_REVEAL_MS,1000);assert.equal(VARIETY_MANUAL_PICK_MS,2500);assert.equal(VARIETY_AUTO_PICK_MS,2300);
  const manual=varietyPresentationShot(cash),automatic=varietyPresentationShot({...cash,automatic:true});
  assert.equal(manual.startAt,10000);assert.equal(manual.revealAt,11000);assert.equal(manual.finishAt,12500);
  assert.equal(automatic.revealAt,11000);assert.equal(automatic.finishAt,12300);
@@ -31,9 +38,10 @@ test('explicit flight clocks take precedence without mutating the input',()=>{
 
 test('cash and multiplier show only exact known totals, changing at their own bank contact',()=>{
  assert.equal(VARIETY_CASH_BANK_MS,620);assert.equal(VARIETY_MULTIPLIER_BANK_MS,720);
- for(const [shot,land]of [[cash,620],[multiply,720]]){
+ for(const shot of [cash,multiply,currentShot(cash),currentShot(cash,true),currentShot(multiply),currentShot(multiply,true)]){
+  const land=shot.prize.kind==='cash'?620:720;
   const round=roundFor(shot),saved=structuredClone(round);let prior=shot.totalBefore;
-  for(let age=-1100;age<=1200;age++){
+  for(let age=-1300;age<=1200;age++){
    const flow=varietyTotalFlow(round,shot,atAge(shot,age));
    assert.equal(flow.total,age<land?shot.totalBefore:shot.totalAfter);
    assert.equal(flow.multiplier,age<land?shot.multiplierBefore:shot.multiplierAfter);
@@ -75,7 +83,7 @@ test('coal, charge and opening bonuses never move the bank or replay cash effect
 });
 
 test('reduced motion preserves the same collection clock with no visual travel or flashes',()=>{
- for(const shot of [cash,multiply])for(const age of [-1,0,300,619,620,719,720,950]){
+ for(const shot of [cash,multiply,currentShot(cash),currentShot(multiply,true)])for(const age of [-301,-1,0,300,619,620,719,720,950]){
   const round=roundFor(shot),normal=varietyTotalFlow(round,shot,atAge(shot,age)),quiet=varietyTotalFlow(round,shot,atAge(shot,age),{reduced:true});
   for(const key of ['total','multiplier','pending','fitTotal'])assert.equal(quiet[key],normal[key]);
   assert.equal(quiet.impact,0);assert.equal(quiet.spark,0);assert.deepEqual(quiet.tokens,[]);
@@ -83,18 +91,20 @@ test('reduced motion preserves the same collection clock with no visual travel o
 });
 
 test('restored shots and active flights join the same collection beat without awarding twice',()=>{
- const round=roundFor(multiply),flight=varietyPresentationShot(multiply);
- for(const age of [-1,0,500,720,900,5000]){
-  const time=atAge(multiply,age);
-  assert.deepEqual(varietyTotalFlow(round,flight,time),varietyTotalFlow(structuredClone(round),null,time));
+ for(const shot of [multiply,currentShot(multiply),currentShot(multiply,true)]){
+  const round=roundFor(shot),flight=varietyPresentationShot(shot);
+  for(const age of [-301,-1,0,500,720,900,5000]){
+   const time=atAge(shot,age);
+   assert.deepEqual(varietyTotalFlow(round,flight,time),varietyTotalFlow(structuredClone(round),null,time));
+  }
+  assert.equal(varietyTotalFlow(round,null,atAge(shot,5000)).total,61600);
  }
- assert.equal(varietyTotalFlow(round,null,atAge(multiply,5000)).total,61600);
  assert.deepEqual(varietyTotalFlow(null,null,0),{total:0,multiplier:1,fitTotal:0,before:0,after:0,kind:'',pending:false,active:false,impact:0,spark:0,tokens:[]});
 });
 
 test('finale waits for the actual last manual or chain opening to finish, then persists',()=>{
- for(const automatic of [false,true]){
-  const last={...cash,automatic},round={...roundFor(last),completedAt:last.openedAt},finish=last.openedAt+(automatic?2300:2500);
+ for(const automatic of [false,true])for(const explicit of [false,true]){
+  const last=explicit?currentShot(cash,automatic):{...cash,automatic},round={...roundFor(last),completedAt:last.openedAt},finish=last.finishAt??last.openedAt+(automatic?2300:2500);
   assert.equal(varietyFinalePresentation(round,null,finish-1).visible,false);
   const start=varietyFinalePresentation(round,null,finish);assert.equal(start.at,finish);assert.equal(start.age,0);assert.equal(start.visible,true);
   const held=varietyFinalePresentation(round,null,finish+100000);
@@ -102,6 +112,38 @@ test('finale waits for the actual last manual or chain opening to finish, then p
   assert.equal(held.crestY,0);assert.equal(held.crestScale,1);assert.ok(Math.abs(held.boardOpacity-.11)<1e-12);assert.deepEqual(held.glints,[]);
  }
  assert.equal(varietyFinalePresentation(roundFor(cash),cash,20000).visible,false);
+});
+
+test('new hold conceals collection and finale while old saved rounds keep their earlier beats',()=>{
+ for(const automatic of [false,true])for(const source of [cash,multiply]){
+  const old={...source,automatic},next=currentShot(source,automatic),legacyRound=roundFor(old),newRound=roundFor(next);
+  for(let offset=1000;offset<1300;offset++){
+   const time=source.openedAt+offset,legacy=varietyTotalFlow(legacyRound,null,time),current=varietyTotalFlow(newRound,null,time);
+   assert.equal(current.total,source.totalBefore);assert.equal(current.multiplier,source.multiplierBefore);
+   assert.equal(current.fitTotal,source.totalBefore);assert.equal(current.pending,false);assert.equal(current.active,false);assert.deepEqual(current.tokens,[]);
+   assert.equal(legacy.pending,true);
+  }
+  legacyRound.completedAt=old.openedAt;newRound.completedAt=next.openedAt;
+  const oldFinish=old.openedAt+(automatic?2300:2500);
+  assert.equal(varietyFinalePresentation(legacyRound,null,oldFinish).visible,true);
+  assert.equal(varietyFinalePresentation(newRound,null,oldFinish).visible,false);
+  assert.equal(varietyFinalePresentation(newRound,null,oldFinish+299).visible,false);
+  assert.equal(varietyFinalePresentation(newRound,null,oldFinish+300).visible,true);
+ }
+});
+
+test('saved explicit current and legacy flight clocks survive completion and reload unchanged',()=>{
+ for(const automatic of [false,true])for(const explicit of [false,true]){
+  const source={...cash,automatic},flight=explicit?currentShot(source):varietyPresentationShot(source);
+  // The app copies an active flight's exact clocks into its saved opened shot.
+  const savedShot={...source,startAt:flight.startAt,revealAt:flight.revealAt,finishAt:flight.finishAt};
+  const round={...roundFor(savedShot),completedAt:source.openedAt},saved=structuredClone(round);
+  for(const offset of [-280,-1,0,180,2800,100000]){
+   const time=flight.finishAt+offset;
+   assert.deepEqual(varietyFinalePresentation(round,flight,time),varietyFinalePresentation(JSON.parse(JSON.stringify(round)),null,time));
+  }
+  assert.deepEqual(round,saved);
+ }
 });
 
 test('finale fade is continuous, bounded and clock-stable through the reveal',()=>{

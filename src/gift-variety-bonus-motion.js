@@ -52,7 +52,8 @@ export function varietyChainLinks(shot,age,{rows=3,cols=3,reduced=false,cellPoin
  return targets.flatMap((cell,index)=>{
   const to=point(cell);if(!to)return [];
   const arrival=index?VARIETY_BONUS_BEATS.chain.second:VARIETY_BONUS_BEATS.chain.first;
-  const start=arrival-VARIETY_BONUS_BEATS.chain.first,progress=clamp((age-start)/(arrival-start));
+  const travelMs=VARIETY_BONUS_BEATS.chain.first-VARIETY_BONUS_BEATS.chain.start;
+  const start=arrival-travelMs,progress=clamp((age-start)/travelMs);
   const route=routeBetween(from,to),length=route.slice(1).reduce((sum,p,i)=>sum+distance(route[i],p),0);
   const head=progress===1?to:routePoint(route,length*progress),travel=age>=start&&age<arrival;
   return [{cell,index,from,to,head,progress,

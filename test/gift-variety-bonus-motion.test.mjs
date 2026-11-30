@@ -4,7 +4,7 @@ import {VARIETY_BONUS_BEATS} from '../src/gift-variety-bonus-timing.js';
 import {varietyBonusMotion,varietyChainLinks,varietyCellPoint,varietyBonusLabel} from '../src/gift-variety-bonus-motion.js';
 import {varietyBoardMotion,varietyBoardCell} from '../src/gift-variety-board-motion.js';
 
-const revealAt=10000;
+const revealAt=10000,C=VARIETY_BONUS_BEATS.chain;
 const shot=(kind,extra={})=>({cell:'1:1',revealAt,prize:kind==='boostedCash'?{kind:'cash',baseCents:100,awardedCents:200}:{kind},...extra});
 const state=(kind,age,options={})=>varietyBonusMotion(shot(kind),revealAt+age,options);
 
@@ -37,20 +37,20 @@ test('double converges into ×2 then reaches a stationary badge on its latch bea
 test('chain connects only its two new queued cells, sequentially and inside every board size',()=>{
  for(let rows=3;rows<=5;rows++)for(let cols=3;cols<=5;cols++){
   const source=`${rows-1}:${cols-1}`,event=shot('chain',{cell:source,chainQueueBefore:['1:0'],chainQueueAfter:['1:0','0:0','0:1','0:1']});
-  for(let age=0;age<920;age+=13){
+  for(let age=0;age<C.end;age+=13){
    const links=varietyChainLinks(event,age,{rows,cols});assert.equal(links.length,2);
    assert.deepEqual(links.map(l=>l.cell),['0:0','0:1']);
    for(const link of links){
     for(const p of [link.from,link.to,link.head]){assert.ok(p.x>=12&&p.x<=408);assert.ok(p.y>=16&&p.y<=342);}
-    if(age<240&&link.index===1){assert.equal(link.progress,0);assert.equal(link.opacity,0);assert.equal(link.path,'');}
+    if(age<C.second-(C.first-C.start)&&link.index===1){assert.equal(link.progress,0);assert.equal(link.opacity,0);assert.equal(link.path,'');}
    }
   }
-  const first=varietyChainLinks(event,180,{rows,cols});assert.equal(first[0].reached,true);assert.equal(first[0].arrival,1);assert.deepEqual(first[0].head,first[0].to);
-  const second=varietyChainLinks(event,420,{rows,cols});assert.equal(second[1].reached,true);assert.equal(second[1].arrival,1);assert.deepEqual(second[1].head,second[1].to);
+  const first=varietyChainLinks(event,C.first,{rows,cols});assert.equal(first[0].reached,true);assert.equal(first[0].arrival,1);assert.deepEqual(first[0].head,first[0].to);
+  const second=varietyChainLinks(event,C.second,{rows,cols});assert.equal(second[1].reached,true);assert.equal(second[1].arrival,1);assert.deepEqual(second[1].head,second[1].to);
  }
  const malformed=shot('chain',{chainQueueAfter:['99:99','bad']});assert.deepEqual(varietyChainLinks(malformed,100),[]);
  assert.deepEqual(varietyChainLinks(shot('chain',{chainQueueAfter:['0:0','0:1']}),-1),[]);
- assert.deepEqual(varietyChainLinks(shot('chain',{chainQueueAfter:['0:0','0:1']}),920),[]);
+ assert.deepEqual(varietyChainLinks(shot('chain',{chainQueueAfter:['0:0','0:1']}),C.end),[]);
  assert.equal(varietyCellPoint('5:0',5,5),null);assert.equal(varietyCellPoint('0:5',5,5),null);assert.equal(varietyCellPoint('-1:0'),null);
 });
 
@@ -114,13 +114,13 @@ test('chain and double use the supplied moving-cell positions rather than the se
    return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7+(p.height*.46-p.height*.7)*p.sy+p.y};
   };
  };
- for(const age of [0,90,180,300,420]){
+ for(const age of [0,90,C.first,500,C.second]){
   const cellPoint=pointAt(age),motion=varietyBonusMotion(event,revealAt+age,{rows:4,cols:3,cellPoint});
   assert.deepEqual(motion.links.map(link=>link.from),[cellPoint('2:2'),cellPoint('2:2')]);
   assert.deepEqual(motion.links.map(link=>link.to),[cellPoint('3:0'),cellPoint('3:1')]);
   assert.deepEqual(motion.links,varietyChainLinks(event,age,{rows:4,cols:3,cellPoint}));
-  if(age===180)assert.deepEqual(motion.links[0].head,cellPoint('3:0'));
-  if(age===420)assert.deepEqual(motion.links[1].head,cellPoint('3:1'));
+  if(age===C.first)assert.deepEqual(motion.links[0].head,cellPoint('3:0'));
+  if(age===C.second)assert.deepEqual(motion.links[1].head,cellPoint('3:1'));
  }
  assert.notDeepEqual(pointAt(90)('2:2'),varietyCellPoint('2:2',4,3));
  assert.notDeepEqual(pointAt(180)('3:0'),varietyCellPoint('3:0',4,3));

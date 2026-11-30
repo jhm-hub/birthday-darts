@@ -18,6 +18,8 @@ try{
  const saved=JSON.parse(sessionStorage.getItem(SESSION));
  if(saved?.round){validateVarietyRound(saved.round);round=saved.round;flight=saved.flight??null;
   if(flight&&(!Number.isFinite(flight.startAt)||!Number.isFinite(flight.revealAt)||!Number.isFinite(flight.finishAt)||flight.id!==round.opened.at(-1)?.id))throw Error('Invalid saved reveal');
+  // Preserve this reveal's original clock even after its in-flight record clears.
+  if(flight)Object.assign(round.opened.at(-1),{startAt:flight.startAt,revealAt:flight.revealAt,finishAt:flight.finishAt,opening:!!flight.opening});
   if(flight&&flight.finishAt<=Date.now())flight=null;
   if(round.completedAt&&!flight)finalPlayed=round.id;
  }
@@ -63,7 +65,8 @@ function beginPick(cell=null){
   const cells=availableVarietyCells(round),selected=round.chainQueue[0]??cell??cells[randomInt(cells.length)];
   const beforeRound=structuredClone(round);delete beforeRound.plan;delete beforeRound.range;
   const at=Date.now(),shot=openVariety(round,selected,at),duration=shot.automatic?VARIETY_AUTO_PICK_MS:VARIETY_MANUAL_PICK_MS;
-  flight={...shot,beforeRound,startAt:at,revealAt:at+VARIETY_REVEAL_MS,finishAt:at+duration,opening:shot.index===0&&at-round.startedAt<620};reset=null;revealPlayed=null;persist();render();
+  Object.assign(shot,{startAt:at,revealAt:at+VARIETY_REVEAL_MS,finishAt:at+duration,opening:shot.index===0&&at-round.startedAt<620});
+  flight={...shot,beforeRound};reset=null;revealPlayed=null;persist();render();
   message(shot.automatic?'Chain Reaction is opening an extra present…':'Opening the selected present…');
  }catch(e){queuedPick=null;autoplay=false;message(e.message);render();}
 }
@@ -106,7 +109,7 @@ const timer=setInterval(()=>{
  if(flight){
   if(now<flight.revealAt)audio.unwrap(flight,{elapsedMs:now-flight.startAt});
   if(now>=flight.revealAt&&revealPlayed!==flight.id){revealPlayed=flight.id;if(now<flight.finishAt)audio.reveal(flight,{elapsedMs:now-flight.revealAt});render();message(shotCopy(flight)+'. Total '+money(flight.totalAfter)+'.');}
-  if(now>=flight.finishAt){const finishedAt=flight.finishAt;flight=null;nextAt=now+550;persist();render();
+  if(now>=flight.finishAt){const finishedAt=flight.finishAt;if(now-finishedAt>=500)audio.stop();flight=null;nextAt=now+550;persist();render();
    if(round?.completedAt){autoplay=false;queuedPick=null;if(finalPlayed!==round.id){finalPlayed=round.id;if(now-finishedAt<500)audio.finale();}render();message('Round complete: '+money(round.cashCents*round.multiplier)+'. Total stays until Reset or a new round.');}
    else message(round?.chainQueue.length?'Chain Reaction continues…':'Pick your next present.');
   }

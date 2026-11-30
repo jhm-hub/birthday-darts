@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createVarietyAudio,varietyRevealScore,varietyIntroScore,varietyUnwrapCues,varietyResetScore,varietyFinaleScore,scheduleVarietyScore,scheduleVarietyUnwrap,varietyScorePeakBound,VARIETY_MASTER_GAIN,VARIETY_AUDIO_LATE_TOLERANCE_MS} from '../src/gift-variety-audio.js';
+import {createVarietyAudio,varietyRevealScore,varietyIntroScore,varietyUnwrapCues,varietySuspenseScore,varietyResetScore,varietyFinaleScore,scheduleVarietyScore,scheduleVarietyUnwrap,varietyScorePeakBound,VARIETY_MASTER_GAIN,VARIETY_AUDIO_LATE_TOLERANCE_MS} from '../src/gift-variety-audio.js';
 import {VARIETY_BONUS_BEATS} from '../src/gift-variety-bonus-timing.js';
 import {CANDY_BOW_RELEASE_MS,CANDY_LID_POP_MS} from '../src/gift-unwrap-motion.js';
 import {FIRST_BOW_RELEASE_MS} from '../src/gift-opening-handoff.js';
@@ -50,14 +50,15 @@ test('bonus identities stay compact and their partials have a conservative peak 
   assert.ok(varietyScorePeakBound(score)*VARIETY_MASTER_GAIN<.1,'even the sum of every peak leaves substantial full-volume headroom');
  }
  const [charge,latch]=scores[0];assert.equal(charge.endFrequency,charge.frequency*2);assert.ok(charge.lengthMs<200);assert.equal(latch.voice,'metal');
- const [relay,first,second]=scores[1];assert.equal(relay.voice,'relay');assert.ok(relay.lengthMs<50);assert.ok(first.frequency<second.frequency);
+ const [relay,first,second]=scores[1];assert.equal(relay.voice,'link');assert.ok(relay.lengthMs>=120&&relay.lengthMs<180);assert.ok(first.frequency<second.frequency);assert.ok(first.gain>=.039&&second.gain>=.039);
  const [impact,bounce]=scores[2];assert.equal(impact.voice,'wood');assert.ok(bounce.gain<impact.gain*.4);
 });
 
-test('cash and multiply keep their pitches and levels while their second accents meet the visible bank',()=>{
+test('cash, reset and finale remain unchanged while multiplier gets one cohesive impact and a bank resolve',()=>{
  const simple=score=>score.map(n=>[n.atMs,n.frequency,n.lengthMs,n.gain,n.voice]);
  assert.deepEqual(simple(varietyRevealScore(shot('cash'))),[[150,1175,110,.045,'sine'],[VARIETY_CASH_BANK_MS,1568,150,.04,'sine']]);
- assert.deepEqual(simple(varietyRevealScore(shot('multiply'))),[[190,784,150,.055,'triangle'],[VARIETY_MULTIPLIER_BANK_MS,1568,200,.04,'triangle']]);
+ assert.deepEqual(simple(varietyRevealScore(shot('multiply'))),[[VARIETY_BONUS_BEATS.multiply.impact,784,210,.045,'jewel'],[VARIETY_MULTIPLIER_BANK_MS,1568,190,.038,'jewel']]);
+ assert.equal(varietyRevealScore(shot('multiply')).length,2,'secondary visual glints do not stack another sound');
  assert.deepEqual(simple(varietyResetScore()),[[0,784,120,.025,'sine'],[120,587,180,.02,'sine']]);
  assert.deepEqual(simple(varietyFinaleScore()),[[0,784,180,.04,'triangle'],[150,988,180,.04,'triangle'],[300,1175,250,.045,'triangle'],[300,1568,240,.025,'sine']]);
 });
@@ -72,11 +73,11 @@ test('doubled cash replaces the base cash cue and automatic child cash has no ex
 });
 
 test('late starts skip missed notes and retain the remaining contacts on the reveal clock',()=>{
- for(const [s,expected]of [[shot('double'),[.18]],[shot('chain'),[.08,.32]],[shot('coal'),[.01,.185]],[boosted(),[.06,.52]]]){
+ for(const [s,expected]of [[shot('double'),[.18]],[shot('chain'),[.04,.26,.58]],[shot('coal'),[.01,.185]],[boosted(),[.06,.52]]]){
   const ctx=context();scheduleVarietyScore(ctx,varietyRevealScore(s),{elapsedMs:100});
   assert.equal(starts(ctx).length,expected.length);starts(ctx).forEach((at,i)=>close(at,10+expected[i]));
  }
- const ctx=context();scheduleVarietyScore(ctx,varietyRevealScore(shot('chain')),{elapsedMs:250});assert.deepEqual(starts(ctx),[10.17]);
+ const ctx=context();scheduleVarietyScore(ctx,varietyRevealScore(shot('chain')),{elapsedMs:250});assert.deepEqual(starts(ctx),[10.11,10.43]);
  for(const elapsedMs of [1000,Infinity,NaN,-1])assert.equal(scheduleVarietyScore(context(),varietyRevealScore(shot('chain')),{elapsedMs}).length,0);
  const justLate=context();scheduleVarietyScore(justLate,varietyRevealScore(shot('double')),{elapsedMs:280+VARIETY_AUDIO_LATE_TOLERANCE_MS});assert.deepEqual(starts(justLate),[10]);
  const tooLate=context();scheduleVarietyScore(tooLate,varietyRevealScore(shot('double')),{elapsedMs:281+VARIETY_AUDIO_LATE_TOLERANCE_MS});assert.equal(oscillators(tooLate).length,0);
@@ -84,13 +85,14 @@ test('late starts skip missed notes and retain the remaining contacts on the rev
 
 test('one ordinary UI tick retains the start cue without replaying a missed 100 ms old cue',()=>{
  for(const kind of ['double','chain']){
-  const current=context();scheduleVarietyScore(current,varietyRevealScore(shot(kind)),{elapsedMs:40});assert.equal(starts(current)[0],10);
-  const stale=context();scheduleVarietyScore(stale,varietyRevealScore(shot(kind)),{elapsedMs:100});assert.ok(starts(stale)[0]>10);
+  const score=varietyRevealScore(shot(kind)),first=score[0].atMs;
+  const current=context();scheduleVarietyScore(current,score,{elapsedMs:first+40});assert.equal(starts(current)[0],10);
+  const stale=context();scheduleVarietyScore(stale,score,{elapsedMs:first+100});assert.ok(starts(stale)[0]>10);
  }
 });
 
 test('live reveal uses elapsed time and consumes repeated, muted and stopped events once',()=>{
- const {a,ctx}=player(),s=shot('chain');a.reveal(s,{elapsedMs:100});assert.deepEqual(starts(ctx),[10.08,10.32]);
+ const {a,ctx}=player(),s=shot('chain');a.reveal(s,{elapsedMs:100});assert.deepEqual(starts(ctx),[10.04,10.26,10.58]);
  const count=oscillators(ctx).length;a.reveal(structuredClone(s));assert.equal(oscillators(ctx).length,count);
  a.stop();a.reveal(s);assert.equal(oscillators(ctx).length,count);
  a.setVolume(0);a.reveal(shot('double','muted'));a.setVolume(35);a.reveal(shot('double','muted'));assert.equal(oscillators(ctx).length,count);
@@ -135,10 +137,10 @@ test('reset cancels every pending reward and finale voice before the unchanged r
 test('fallback cancellation anchors a real envelope value, including zero for future strikes',()=>{
  const {a,ctx}=player();a.reveal(shot('chain'));const sources=oscillators(ctx);
  for(const s of sources)delete s.connectedTo.gain.cancelAndHoldAtTime;
- ctx.currentTime=10.01;a.stop();
+ ctx.currentTime=10.15;a.stop();
  for(const s of sources){
   const calls=s.connectedTo.gain.calls.slice(-3);assert.equal(calls[0][0],'cancel');assert.equal(calls[1][0],'set');
-  if(s.started>ctx.currentTime)assert.equal(calls[1][1],0);else assert.ok(calls[1][1]>0&&calls[1][1]<.018);
+  if(s.started>ctx.currentTime)assert.equal(calls[1][1],0);else assert.ok(calls[1][1]>0&&calls[1][1]<=.035);
   assert.equal(calls[2][0],'linear');assert.equal(calls[2][1],0);
  }
 });
@@ -252,4 +254,47 @@ test('a pending browser unlock joins the welcome and unwrap clocks instead of co
  const a=createVarietyAudio({createContext:()=>ctx});a.unlock();a.intro({id:'round'});a.unwrap({id:'opening'});assert.equal(sources(ctx).length,0);
  finishResume();await Promise.resolve();a.intro({id:'round'},{elapsedMs:300});a.unwrap({id:'opening'},{elapsedMs:350});
  assert.deepEqual(starts(ctx),[10.058]);assert.deepEqual(buffers(ctx).map(n=>n.started),[10.07,10.17]);
+});
+
+test('suspense is one quiet outcome-independent breath that fits the actual reveal clock',()=>{
+ const score=varietySuspenseScore(1300);assert.equal(score.length,1);assert.equal(score[0].atMs,850);assert.equal(score[0].gain,.014);assert.equal(score[0].voice,'anticipation');assert.ok(varietyScorePeakBound(score)<.016);
+ for(const revealMs of [700,850,1000,1010,Infinity,NaN])assert.deepEqual(varietySuspenseScore(revealMs),[],'old or too-short openings do not acquire a late suspense cue');
+ for(const revealMs of [1020,1100,1300,1800])for(const elapsedMs of [0,850,870,910])for(const n of varietySuspenseScore(revealMs,elapsedMs)){
+  assert.ok(n.lengthMs>=70&&n.lengthMs<=190);
+  assert.ok(Math.max(n.atMs,elapsedMs)+n.lengthMs+12+8<=revealMs-80,'full release plus compressor latency leaves80ms of silence even on a late join');
+ }
+ for(const elapsedMs of [911,1000,Infinity,NaN,-1])assert.deepEqual(varietySuspenseScore(1300,elapsedMs),[]);
+ const snapshots=[];
+ for(const kind of ['cash','double','chain','multiply','coal']){
+  const {a,ctx}=player();a.unwrap({id:kind,startAt:50,revealAt:1350,prize:{kind}});
+  snapshots.push(oscillators(ctx).map(s=>({at:s.started,frequency:s.frequency.calls,envelope:s.connectedTo.gain.calls})));
+ }
+ for(const snapshot of snapshots)assert.deepEqual(snapshot,snapshots[0],'the pending outcome cannot change the suspense sound');
+});
+
+test('unwrap schedules its prelude on the same cancellable bus while preserving old stored clocks',()=>{
+ const {a,ctx}=player();a.unwrap({id:'new',startAt:100,revealAt:1400});assert.equal(buffers(ctx).length,4);assert.equal(oscillators(ctx).length,2);assert.deepEqual(starts(ctx),[10.85]);
+ for(const s of oscillators(ctx)){assert.equal(s.connectedTo.connectedTo,ctx.nodes[0]);assert.equal(s.connectedTo.gain.value,0);}
+ const old=context(),legacy=createVarietyAudio({createContext:()=>old});legacy.unlock();legacy.unwrap({id:'old',startAt:100,revealAt:1100});assert.equal(buffers(old).length,4);assert.equal(oscillators(old).length,0);
+ const custom=context();const entries=scheduleVarietyUnwrap(custom,{revealMs:1100,elapsedMs:900});assert.equal(entries.length,2);
+ assert.ok(entries.every(e=>e.at===10&&e.end<=10.112000000001),'a late custom opening trims the tail to protect its real reveal');
+});
+
+test('stop, mute, reset and dispose cancel a future suspense accent without replaying it',()=>{
+ for(const action of ['stop','mute','reset','dispose']){
+  const {a,ctx}=player(),flight={id:'pending',startAt:0,revealAt:1300};a.unwrap(flight);const prelude=oscillators(ctx);assert.equal(prelude.length,2);ctx.currentTime=10.845;
+  if(action==='mute')a.setVolume(0);else a[action]();
+  for(const s of prelude){close(s.stops.at(-1),10.86);assert.equal(s.connectedTo.gain.value,0);assert.deepEqual(s.connectedTo.gain.calls.at(-2),['hold',10.845]);}
+  const count=sources(ctx).length;a.setVolume(35);a.unwrap(flight);assert.equal(sources(ctx).length,count);
+ }
+ const {a,ctx}=player(),flight={id:'late',startAt:0,revealAt:1300};a.unwrap(flight,{elapsedMs:950});assert.equal(sources(ctx).length,0);a.unwrap(flight);assert.equal(sources(ctx).length,0);
+});
+
+test('held payoff envelopes retain a continuous cancellation value through attack, body and decay',()=>{
+ const ctx=context(),entries=scheduleVarietyScore(ctx,varietyRevealScore(shot('multiply')));
+ for(const entry of entries){
+  const calls=entry.envelope.gain.calls,peak=calls.find(c=>c[0]==='linear')[1],attackAt=calls.find(c=>c[0]==='linear')[2];
+  close(entry.gainAt(attackAt),peak);assert.ok(entry.gainAt(entry.at+.001)>0);assert.equal(entry.gainAt(entry.end),0);
+  assert.ok(calls.some(c=>c[0]==='set'&&c[1]===peak&&c[2]>attackAt),'the short held body adds weight without increasing peak');
+ }
 });
