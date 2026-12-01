@@ -1,6 +1,6 @@
 # Presents — Bonus Hunt prototype
 
-Preview: `gifts-hunt.html?v=bonus-pop-v2`.
+Preview: `gifts-hunt.html?v=no-duds-v3`.
 Comparison: `gifts-choices.html?v=five-by-five-v4` remains the previous 5×5 game.
 
 ## Play
@@ -11,12 +11,12 @@ The 5×5 board contains 25 selectable presents, with the same richer Candy Confe
 
 - **Cash** adds small base amounts to bonus winnings. The secured bank never gets multiplied.
 - **Bonus multipliers** apply to collected and future bonus cash. Stronger rare multipliers allow substantial wins without large ordinary cash gifts.
-- **Double** charges the next cash gift. Additional Doubles stack; coal does not spend the charge. An unused charge can expire when the hunt ends.
+- **Double** charges the next cash gift. Additional Doubles stack. A last-pick Double pays cash instead, and an outstanding charge is paid out when the hunt ends rather than expiring.
 - **Chain** links nearby unopened presents and opens them automatically without spending manual picks. Distance determines candidates; tied positions are randomized without consulting their prizes. Another Chain can extend the route.
-- **Coal** awards no money and stops any remaining links in the current cascade. The stopped gifts remain unopened and selectable later. Manual picks, collected bonus cash, bonus multipliers and the secured bank remain intact.
 - **Extra picks, rows and columns** grant only the available remaining manual picks. A reveal reports the actual grant.
+- **Cash fallback** is committed with each bonus. If a bonus has nothing useful left to improve, it pays that cash instead. No new board contains coal, a zero-value gift or an effect that cancels earned Chain openings.
 
-There are no rescue Encores, no compulsory bonus in the opening picks, no mandatory final gift and no replacement board. A hunt finishes when both manual picks and the earned chain queue run out. Cash, coal, a multiplier or an unused Double can be the last reveal. The total holds until Reset or New hunt. Reset cancels pending actions and sounds immediately and fades the existing display.
+There are no rescue Encores, no compulsory bonus in the opening picks, no mandatory final gift and no replacement board. A hunt finishes when both manual picks and the earned chain queue run out. Its final reveal pays cash or increases collected bonus money; charges are not discarded. The total holds until Reset or New hunt. Reset cancels pending actions and sounds immediately and fades the existing display.
 
 ## Range and randomness
 
@@ -24,13 +24,15 @@ There are no rescue Encores, no compulsory bonus in the opening picks, no mandat
 
 The bank is the selected range minimum. Every prize is sealed before the first choice. The board's proof bounds every possible choice order below `maximum − minimum` bonus money, including stacked Doubles and chained openings. There is no hidden minimum band, adaptive prize rewrite, late balancing payout or final clamp.
 
-The proof counts the cost of discovering bonus cards. With five manual picks, the maximum number of productive cards is at most `5 + Σ max(0, grant − 1)` across every Chain and manual-grant card. For each possible number of collected multiplier cards and Double cards, those cards consume productive slots. The remaining slots bound the number of cash gifts; the largest eligible cash values, multiplier product and stacked Double allowance bound all orders. Coal interruptions and unopened edges only reduce that bound.
+The proof counts the cost of discovering bonus cards. With five manual picks, the maximum number of productive cards is at most `5 + Σ max(0, grant − 1)` across every Chain and manual-grant card. It accounts for effective multiplier and Double cards, cash fallbacks on other bonuses, and payment of a remaining charge. A card cannot count as both an effective bonus and its replacement cash. This reserves the fallback money before play rather than clamping a payout afterward.
 
-Boards vary in boost, Chain, extra-pick and coal composition. Lower payouts are favored through board-content probabilities, not by secretly requiring extra opens or selecting a second payout floor. Distribution measurements are sampled blind routes; deliberate choices can change the result.
+Boards vary in boost, Chain and extra-pick composition. Lower payouts are favored through board-content probabilities, not by secretly requiring extra opens or selecting a second payout floor. Distribution measurements are sampled blind routes; deliberate choices can change the result.
 
 ## Save and comparison
 
 This isolated prototype uses `faith-presents-hunt-round-v1` in session storage and `faith-presents-hunt-preferences-v1` for preferences. It never writes the original game, private desk or earlier prototype stores. Reload validates the exact sealed board, action history and accounting, then resumes absolute reveal clocks. Replay restores the original gifts and colours. Unopened-gift inspection appears only after the final reveal.
+
+The no-dud rules use round version 2 without changing that page or storage link. Before updating an old session, the controller archives its original JSON under `faith-presents-hunt-v1-backup-v1`. Completed old totals stay held. An active old round retains its collected money, positions and outstanding picks; its remaining presents become positive cash funded from the remaining range allowance. If no positive continuation can fit, the existing total is held with an explicit notice. New hunts use the full no-dud bonus rules. Previously opened blanks remain neutral historical entries, not new losing reveals. The pre-change Hunt is preserved at tag `presents-hunt-before-no-duds-2026-11-30`.
 
 The previous game remains at its existing URL and is also preserved by tag `presents-before-bonus-hunt-2026-11-30` at `0a670bbdb673688ed8a59c326503294a2392e97e`. The new page links directly to that comparison. Existing OBS URLs and live settings are unchanged. This preview is for testing the new rules before any production integration.
 
@@ -42,6 +44,6 @@ Big multipliers and stacked bonuses receive contained pixel bursts and a brief t
 
 Accents use saved absolute timestamps so reload joins the current effect. Reduced-motion mode keeps the amounts and next-gift marker without moving bursts. Reset cancels the same sound bus and pending picks immediately. The complete first Hunt version is preserved at tag `presents-hunt-before-bonus-pop-2026-11-30` (`3c29dcb3b19092205b64d67fe0aec646b5907ba6`).
 
-## Prototype sampling
+## Earlier prototype sampling
 
-Two independent blind-route samples covered 3,000 completed rounds, with no out-of-range result. About 74.3% finished in the lower half overall. The pooled per-mode rates were 71.2%, 76.2%, 76.5%, 79.2% and 68.5% (the last is $90–$150). These are estimates, not a 75% guarantee for every mode. Rounds averaged roughly 7–8 openings with genuine 5-pick finishes and observed cascades reaching 32 openings. Ordinary cash stays $1–$25; stronger rare bonus multipliers create the large jumps.
+The original version-1 sample covered 3,000 completed rounds, with no out-of-range result and about 74.3% in the lower half overall. That sample included coal and is not a distribution claim for the no-dud rules. Version 2 receives its own blind-route and adversarial tests. Ordinary new-round cash stays $1–$25; stronger rare bonus multipliers create the large jumps.

@@ -42,17 +42,12 @@ function bonusScore(shot){
 // Each reward owns one short score; actual edge contacts keep the same voices.
 export function huntRevealScore(shotOrPrize){
  const prize=shotOrPrize?.prize??shotOrPrize;
- if(!prize)return [];
+ if(!prize||!['cash','multiply','double','chain','row','column','extra'].includes(prize.kind))return [];
  const shot=shotOrPrize?.prize?shotOrPrize:{prize};
  const bonus=bonusScore(shot);if(bonus)return bonus;
  const amplified=prize.kind==='cash'&&Number(prize.awardedCents)>Number(prize.baseCents)&&Number(prize.baseCents)>0;
  const soundShot=amplified?{...shotOrPrize,prize:{...prize,awardedCents:Number(prize.baseCents)*2}}:shotOrPrize;
  let score=varietyRevealScore(soundShot);
- if(prize.kind==='coal'&&Number(shotOrPrize.chainStopped)>0){
-  // One descending relay replaces the little rebound when a real chain breaks.
-  score=score.filter(note=>note.beat!=='bounce');
-  score.push({atMs:285,frequency:370,endFrequency:165,lengthMs:180,gain:.019,voice:'relay',beat:'chain-stop'});
- }
  if(['row','column','extra'].includes(prize.kind)){
   score=score.filter(note=>!note.beat.startsWith('arrival-'));
   const contacts=varietyExpansionContactTimes(shotOrPrize,{maxDimension:6});

@@ -1,4 +1,5 @@
 import {randomInt,randomUUID} from './random.js';
+import {validateHuntRound as validateLegacyHunt,publicHuntRound as publicLegacyHunt} from './gift-hunt-legacy.js';
 
 export const HUNT_RANGES=Object.freeze([
  {id:'range1',name:'Game 1',min:10,max:100},
@@ -21,41 +22,43 @@ function factors(values=[],first=0){if(values.length)factorSets.push(values);if(
 factors();
 
 /**
- * Any opened grant/Chain spends one opening and supplies at most value more.
- * Thus the number of cash, multiplier and Double cards that can be opened is
- * at most five + sum(value - 1) over all positive grant cards in this board.
- * For t multiplier cards and d Doubles, at most capacity-t-d cash cards remain.
- * Stacking all d Doubles on the largest cash safely bounds every distribution
- * of those charges. Coal and inaccessible edges can only reduce this bound.
+ * Each bonus commits a $1 cash alternative when its normal effect cannot help.
+ * Count selected boost/Double effects separately: their cash alternatives cannot
+ * also score. Unselected bonus cards may supply fallback cash instead. The
+ * productive-slot bound overstates any grant converted to cash, so stays safe.
+ * The Double allowance also covers a final cashout of an unused charge, even
+ * when no ordinary cash slot is left. No prize is clamped after selection.
  */
 export function huntPoolBound(prizes){
- const cash=prizes.filter(p=>p.kind==='cash').map(p=>p.baseCents).sort((a,b)=>b-a);
+ const actual=prizes.filter(p=>p.kind==='cash').map(p=>p.baseCents);
  const boosts=prizes.filter(p=>p.kind==='multiply').map(p=>p.value).sort((a,b)=>b-a);
  const doubles=prizes.filter(p=>p.kind==='double').length;
- const capacity=5+prizes.filter(p=>GRANTS.has(p.kind)||p.kind==='chain').reduce((s,p)=>s+Math.max(0,p.value-1),0);
+ const fallback=prizes.filter(p=>p.kind!=='cash').map(p=>p.fallbackCents??100).sort((a,b)=>a-b);
+ const capacity=5+prizes.filter(p=>GRANTS.has(p.kind)||p.kind==='chain').reduce((n,p)=>n+Math.max(0,p.value-1),0);
  let upper=0,product=1;
  for(let t=0;t<=boosts.length;t++){
   if(t)product*=boosts[t-1];
   for(let d=0;d<=doubles;d++){
-   const k=Math.min(cash.length,capacity-t-d);if(k<1)continue;
-   upper=Math.max(upper,product*(cash.slice(0,k).reduce((s,c)=>s+c,0)+cash[0]*(2**d-1)));
+   const slots=capacity-t-d;if(slots<0)continue;
+   const cash=[...actual,...fallback.slice(t+d)].sort((a,b)=>b-a);
+   const k=Math.min(cash.length,slots),largest=Math.max(100,cash[0]??0);
+   upper=Math.max(upper,product*(cash.slice(0,k).reduce((n,c)=>n+c,0)+largest*(2**d-1)));
   }
  }
- return {productiveCapacity:capacity,maxBonusCents:upper,cashCount:cash.length,multiplierCount:boosts.length,doubleCount:doubles,
-  maxOpenings:Math.min(prizes.length,5+prizes.filter(p=>GRANTS.has(p.kind)||p.kind==='chain').reduce((s,p)=>s+p.value,0))};
+ return {productiveCapacity:capacity,maxBonusCents:upper,cashCount:actual.length,multiplierCount:boosts.length,doubleCount:doubles,fallbackCount:fallback.length,
+  maxOpenings:Math.min(prizes.length,5+prizes.filter(p=>GRANTS.has(p.kind)||p.kind==='chain').reduce((n,p)=>n+p.value,0))};
 }
 function preparePool(range,seed){
  const lowRange=range.max-range.min<=100;
- const draw=seeded(seed+'|hunt-pool-v1'),heat=draw(100),rows=draw(100)<60?6:5,cols=draw(100)<60?6:5,size=rows*cols;
+ const draw=seeded(seed+'|hunt-pool-v2'),heat=draw(100),rows=draw(100)<60?6:5,cols=draw(100)<60?6:5,size=rows*cols;
  const chainCount=heat<70?draw(3):heat<92?2+draw(3):5+draw(4);
  const extraCount=heat<92?(lowRange?2:3)+draw(4):3+draw(4);
- const coalCount=draw(3),doubleCount=draw(100)<35?0:draw(100)<92?1:2;
+ const doubleCount=draw(100)<35?0:draw(100)<92?1:2;
  const specials=[];
  if(rows===6)specials.push({kind:'row',value:1});
  if(cols===6)specials.push({kind:'column',value:1});
  for(let i=0;i<chainCount;i++)specials.push({kind:'chain',value:heat>=92&&draw(100)<20?3:2});
  for(let i=0;i<extraCount;i++)specials.push({kind:'extra',value:draw(100)<(heat>=92?25:0)?3:1});
- for(let i=0;i<coalCount;i++)specials.push({kind:'coal',value:0});
  for(let i=0;i<doubleCount;i++)specials.push({kind:'double',value:2});
  const budget=(range.max-range.min)*100,options=[];
  for(const values of factorSets){
@@ -74,6 +77,7 @@ function preparePool(range,seed){
   const value=Math.max(1,Math.round(choice.cap*(.90+.10*draw(10001)/10000)));
   prizes.push({kind:'cash',value,baseCents:value*100});
  }
+ for(const prize of prizes)if(prize.kind!=='cash')prize.fallbackCents=100;
  const positions=cells(rows,cols),dealt=shuffle(prizes,draw);
  // Growth and boost opportunities belong to the starting hunt. Their positions
  // are sealed before play; later edges add committed gifts, never rescue draws.
@@ -93,7 +97,7 @@ export function startHuntRound({rangeId='range1',viewer='',now=Date.now(),seed,v
  if(seed===undefined){const n=draw(4294967296);if(!int(n)||n<0||n>=4294967296)throw Error('The random source returned an invalid result.');seed=randomUUID()+'-'+n;}
  for(const value of [seed,visualSeed])if(typeof value!=='string'||!value.length||value.length>100)throw Error('Use a valid round identity.');
  const prepared=preparePool(range,seed);
- return {version:1,kind:'bonus-hunt',id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,...prepared,
+ return {version:2,kind:'bonus-hunt',id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,...prepared,
   assignments:clone(prepared.pool),startedAt:now,completedAt:null,rows:5,cols:5,remaining:5,allocated:5,manualOpened:0,automaticOpened:0,
   bankCents:range.min*100,cashCents:0,multiplier:1,nextCashMultiplier:1,coalCount:0,
   chainRemaining:0,chainIndex:0,chainCount:0,chainQueue:[],opened:[],route:[],pileIndex:0,
@@ -107,22 +111,27 @@ function applyHunt(r,cell,now,id){
  if(r.completedAt!==null||!r.remaining&&!r.chainQueue.length)throw Error('This bonus hunt is complete.');
  if(!availableHuntCells(r).includes(cell))throw Error('Choose a wrapped present on this board.');
  if(r.chainQueue.length&&cell!==r.chainQueue[0])throw Error('Wait for the current Chain Reaction.');
- const automatic=r.chainQueue.length>0,assignment=r.assignments[cell],committedPrize=clone(assignment.prize),p=clone(committedPrize);
+ const automatic=r.chainQueue.length>0,assignment=r.assignments[cell],committedPrize=clone(assignment.prize);let p=clone(committedPrize);
  const before={cashCents:r.cashCents,multiplier:r.multiplier,nextCashMultiplier:r.nextCashMultiplier,total:totalHunt(r),remaining:r.remaining,allocated:r.allocated,
   rows:r.rows,cols:r.cols,chainRemaining:r.chainQueue.length,chainCount:r.chainCount,chainQueue:[...r.chainQueue]};
  const pileBefore={id:r.pileId,index:0,rows:r.rows,cols:r.cols,assignments:Object.fromEntries(visible(r).map(c=>[c,clone(r.assignments[c])]))};
  if(automatic){r.chainQueue.shift();r.chainIndex++;r.automaticOpened++;}else{r.remaining--;r.manualOpened++;}
  delete r.assignments[cell];r.route.push(cell);
  let granted=0,chainGranted=0,chainStopped=0,growthReason='';
- if(p.kind==='cash'){p.appliedMultiplier=r.nextCashMultiplier;p.awardedCents=p.baseCents*r.nextCashMultiplier;r.cashCents+=p.awardedCents;r.nextCashMultiplier=1;}
+ const cashFallback=()=>{const originalKind=p.kind,baseCents=p.fallbackCents??100,appliedMultiplier=r.nextCashMultiplier;
+  p={kind:'cash',value:baseCents/100,baseCents,awardedCents:baseCents*appliedMultiplier,appliedMultiplier,originalKind,fallback:true};
+  r.cashCents+=p.awardedCents;r.nextCashMultiplier=1;};
+ if((p.kind==='double'||p.kind==='multiply'&&r.cashCents===0)&&!r.remaining&&!r.chainQueue.length)cashFallback();
+ else if(p.kind==='cash'){p.appliedMultiplier=r.nextCashMultiplier;p.awardedCents=p.baseCents*r.nextCashMultiplier;r.cashCents+=p.awardedCents;r.nextCashMultiplier=1;}
  else if(p.kind==='multiply')r.multiplier*=p.value;
  else if(p.kind==='double')r.nextCashMultiplier*=2;
- else if(p.kind==='coal'){r.coalCount++;chainStopped=r.chainQueue.length;r.chainQueue=[];}
+
  if(GRANTS.has(p.kind)){
   if(p.kind==='row'&&r.rows<r.poolRows){r.rows++;growthReason='row';}
   else if(p.kind==='column'&&r.cols<r.poolCols){r.cols++;growthReason='column';}
   granted=Math.min(p.value,Math.max(0,visible(r).length-r.chainQueue.length-r.remaining));
   p.granted=granted;r.remaining+=granted;r.allocated+=granted;
+  if(!granted)cashFallback();
  }
  if(p.kind==='chain'){
   if(!automatic){r.chainIndex=0;r.chainCount=0;}
@@ -134,9 +143,16 @@ function applyHunt(r,cell,now,id){
    const target=ties[draw(ties.length)];r.chainQueue.push(target);choices=choices.filter(c=>c!==target);from=target;
   }
   r.chainCount+=chainGranted;p.granted=chainGranted;
+  if(!chainGranted)cashFallback();
  }
  r.chainRemaining=r.chainQueue.length;
- if(!r.remaining&&!r.chainRemaining)r.completedAt=now;
+ if(!r.remaining&&!r.chainRemaining){
+  if(r.nextCashMultiplier>1){
+   p.chargeCashoutFactor=r.nextCashMultiplier;p.chargeCashoutBaseCents=100*(r.nextCashMultiplier-1);
+   p.chargeCashoutCents=p.chargeCashoutBaseCents*r.multiplier;r.cashCents+=p.chargeCashoutBaseCents;r.nextCashMultiplier=1;
+  }
+  r.completedAt=now;
+ }
  if(r.bankCents!==r.range.min*100||r.remaining<0||r.remaining+r.chainRemaining>visible(r).length||totalHunt(r)<before.total||totalHunt(r)>r.range.max*100)throw Error('The sealed bonus board exceeded its accounting bounds.');
  const shot={id,cell,pileId:r.pileId,pileIndex:0,pileBefore,choiceToken:assignment.token,index:r.opened.length,prize:p,committedPrize,openedAt:now,automatic,
   bankCents:r.bankCents,finalGift:false,finalPendingBefore:false,finalPendingAfter:false,finalQueued:false,
@@ -150,18 +166,47 @@ function applyHunt(r,cell,now,id){
 }
 const STATE_FIELDS=['bankCents','cashCents','multiplier','nextCashMultiplier','remaining','allocated','manualOpened','automaticOpened','coalCount','chainRemaining','chainIndex','chainCount','rows','cols','completedAt','pileId','pileIndex','finalCell','finalPending','encoreCount','earlyBonusCount'];
 const SHOT_FIELDS=['id','cell','pileId','pileIndex','choiceToken','index','openedAt','automatic','bankCents','finalGift','finalPendingBefore','finalPendingAfter','finalQueued','granted','chainGranted','chainStopped','encoreGranted','earlyBonusGranted','earlyBonusReason','growthReason','chainIndex','chainCountBefore','chainCount','chainRemainingBefore','chainRemainingAfter','cashCentsBefore','cashCentsAfter','totalBefore','totalAfter','multiplierBefore','multiplierAfter','nextCashMultiplierBefore','nextCashMultiplierAfter','rowsBefore','rowsAfter','colsBefore','colsAfter','remainingBefore','remainingAfter','allocatedBefore','allocatedAfter','pileIdAfter','pileIndexAfter'];
+export function upgradeHuntRound(source){
+ if(source?.version===2){validateHuntRound(source);return clone(source);}
+ validateLegacyHunt(source);
+ const r=clone(source),checkpoint=clone(source),opens=r.remaining+r.chainQueue.length;
+ r.version=2;
+ const headroom=r.range.max*100-totalHunt(r);
+ const base=Math.min(2500,Math.floor(headroom/(r.multiplier*Math.max(1,opens+r.nextCashMultiplier-1))));
+ let status=r.completedAt!==null?'complete':base<1?'held':'continued';
+ if(status!=='continued'){
+  r.remaining=0;r.allocated=r.manualOpened;r.chainQueue=[];r.chainRemaining=0;r.nextCashMultiplier=1;
+  r.completedAt??=r.opened.at(-1)?.openedAt??r.startedAt;
+ }else{
+  for(const [cell,entry]of Object.entries(r.assignments)){
+   const replacement={...entry,prize:{kind:'cash',value:base/100,baseCents:base}};
+   r.assignments[cell]=replacement;r.pool[cell]=clone(replacement);
+  }
+ }
+ r.proof={migration:true,budgetCents:headroom,maxFutureBaseCents:status==='continued'?base*(opens+checkpoint.nextCashMultiplier-1):0,
+  maxTotalCents:status==='continued'?totalHunt(checkpoint)+base*(opens+checkpoint.nextCashMultiplier-1)*checkpoint.multiplier:totalHunt(checkpoint)};
+ r.migration={fromVersion:1,status,checkpoint,historyLength:checkpoint.opened.length,notice:status==='continued'?
+  'Your saved total and board are preserved. Remaining presents now award positive cash; new rounds use the updated bonuses.':
+  'Your previous round is preserved at its saved total. Start a new round to use the updated gifts.'};
+ return r;
+}
 export function validateHuntRound(r){
- if(!r||r.version!==1||r.kind!=='bonus-hunt'||typeof r.id!=='string'||!r.id||!Array.isArray(r.opened)||r.opened.length>36||!Array.isArray(r.route))throw Error('This saved bonus hunt is invalid.');
- const simulation=startHuntRound({rangeId:r.range?.id,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now:r.startedAt});
+ if(r?.version===1)return validateLegacyHunt(r);
+ if(!r||r.version!==2||r.kind!=='bonus-hunt'||typeof r.id!=='string'||!r.id||!Array.isArray(r.opened)||r.opened.length>36||!Array.isArray(r.route))throw Error('This saved bonus hunt is invalid.');
+ const migrated=!!r.migration;
+ const simulation=migrated?upgradeHuntRound(r.migration.checkpoint):startHuntRound({rangeId:r.range?.id,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now:r.startedAt});
  for(const field of ['range','pool','poolRows','poolCols','proof','colorSeed'])if(JSON.stringify(r[field])!==JSON.stringify(simulation[field]))throw Error('The saved bonus board changed.');
+ if(migrated&&(r.migration.fromVersion!==1||r.migration.status!==simulation.migration.status||r.migration.historyLength!==simulation.migration.historyLength))throw Error('The saved upgrade checkpoint changed.');
  let previous=r.startedAt;
- for(const saved of r.opened){
-  stamp(saved.openedAt);if(saved.openedAt<previous||typeof saved.id!=='string'||!saved.id)throw Error('The saved bonus history is invalid.');
-  const shot=applyHunt(simulation,saved.cell,saved.openedAt,saved.id);
+ const prefix=simulation.opened.length;
+ for(let i=0;i<r.opened.length;i++){
+  const saved=r.opened[i];stamp(saved.openedAt);if(saved.openedAt<previous||typeof saved.id!=='string'||!saved.id)throw Error('The saved bonus history is invalid.');
+  const shot=i<prefix?simulation.opened[i]:applyHunt(simulation,saved.cell,saved.openedAt,saved.id);
   for(const field of SHOT_FIELDS)if(saved[field]!==shot[field])throw Error('The saved bonus reveal changed.');
   for(const field of ['prize','committedPrize','chainQueueBefore','chainQueueAfter','pileBefore'])if(JSON.stringify(saved[field])!==JSON.stringify(shot[field]))throw Error('The saved gift contents changed.');
   previous=saved.openedAt;
  }
+ if(r.opened.length<prefix)throw Error('The saved upgrade history was removed.');
  for(const field of STATE_FIELDS)if(r[field]!==simulation[field])throw Error('The saved '+field+' changed.');
  for(const field of ['route','assignments','chainQueue'])if(JSON.stringify(r[field])!==JSON.stringify(simulation[field]))throw Error('The saved board choices changed.');
  if(r.remaining+r.manualOpened!==r.allocated||r.manualOpened+r.automaticOpened!==r.opened.length||r.chainRemaining!==r.chainQueue.length)throw Error('The saved bonus picks are invalid.');
@@ -169,13 +214,14 @@ export function validateHuntRound(r){
 }
 export function openHunt(r,cell,now=Date.now()){
  validateHuntRound(r);stamp(now);if(now<(r.opened.at(-1)?.openedAt??r.startedAt))throw Error('Reveal times must move forward.');
- const draft=clone(r);applyHunt(draft,cell,now,randomUUID());Object.assign(r,draft);return r.opened.at(-1);
+ const draft=r.version===1?upgradeHuntRound(r):clone(r);applyHunt(draft,cell,now,randomUUID());Object.assign(r,draft);return r.opened.at(-1);
 }
 export function replayHuntRound(r,{now=Date.now()}={}){validateHuntRound(r);return startHuntRound({rangeId:r.range.id,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now});}
 export function publicHuntRound(r){
  if(!r)return null;
+ if(r.version===1)return publicLegacyHunt(r);
  const opened=r.opened.map(shot=>{const clean={};for(const key of SHOT_FIELDS)if(key!=='choiceToken')clean[key]=shot[key];clean.prize=clone(shot.prize);clean.chainQueueBefore=[...shot.chainQueueBefore];clean.chainQueueAfter=[...shot.chainQueueAfter];return clean;});
- return {version:1,kind:'bonus-hunt',id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,
+ return {version:2,kind:'bonus-hunt',id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,
   bankCents:r.bankCents,cashCents:r.cashCents,multiplier:r.multiplier,nextCashMultiplier:r.nextCashMultiplier,manualOpened:r.manualOpened,automaticOpened:r.automaticOpened,
   chainRemaining:r.chainRemaining,chainIndex:r.chainIndex,chainCount:r.chainCount,chainQueue:[...r.chainQueue],pileId:r.pileId,pileIndex:0,colorSeed:r.colorSeed,finalCell:null,finalPending:false,encoreCount:0,earlyBonusCount:0,opened};
 }

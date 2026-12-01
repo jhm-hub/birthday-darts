@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HUNT_RANGES,startHuntRound,openHunt,availableHuntCells,validateHuntRound,publicHuntRound,replayHuntRound,totalHunt,huntPoolBound} from '../src/gift-hunt-game.js';
+import {HUNT_RANGES,startHuntRound,openHunt,availableHuntCells,validateHuntRound,publicHuntRound,replayHuntRound,totalHunt,huntPoolBound,upgradeHuntRound} from '../src/gift-hunt-game.js';
 const copy=value=>JSON.parse(JSON.stringify(value));
 function random(seed){return n=>{let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return Math.floor(((t^t>>>14)>>>0)/4294967296*n);};}
 function finish(r,choose=(r,c)=>c[0],inspect=()=>{}){
@@ -22,7 +22,7 @@ function finish(r,choose=(r,c)=>c[0],inspect=()=>{}){
   for(const [key,value]of Object.entries(original))assert.ok(opened.has(key)?!(key in r.assignments):JSON.stringify(r.assignments[key])===JSON.stringify(value));
   inspect(r,s,before);
  }
- assert.equal(r.remaining,0);assert.deepEqual(r.chainQueue,[]);assert.equal(r.chainRemaining,0);
+ assert.equal(r.remaining,0);assert.deepEqual(r.chainQueue,[]);assert.equal(r.chainRemaining,0);assert.equal(r.nextCashMultiplier,1);assert.ok(r.opened.at(-1).totalAfter>r.opened.at(-1).totalBefore);
  assert.ok(totalHunt(r)>=r.range.min*100&&totalHunt(r)<=r.range.max*100);
  assert.equal(validateHuntRound(r),totalHunt(r));return r;
 }
@@ -35,7 +35,7 @@ test('upfront bank is safe, all 25 starting presents are choices and the finite 
   const cards=Object.values(r.pool).map(a=>a.prize),bound=huntPoolBound(cards);
   assert.deepEqual(r.proof,{...bound,budgetCents:(range.max-range.min)*100});
   assert.ok(bound.maxBonusCents<=(range.max-range.min)*100);
-  assert.ok(cards.filter(p=>p.kind==='cash').every(p=>p.value>=1&&p.value<=25&&p.baseCents===p.value*100));
+  assert.ok(cards.every(p=>p.kind!=='coal'));assert.ok(cards.filter(p=>p.kind==='cash').every(p=>p.value>=1&&p.value<=25&&p.baseCents===p.value*100));
   for(const [cell,a]of Object.entries(r.pool))if(['row','column'].includes(a.prize.kind))assert.ok(cell.split(':').every(n=>Number(n)<5));
  }
 });
@@ -89,20 +89,18 @@ test('Chain selects nearby sealed positions and automatic prizes do not spend ma
  assert.ok(chains>20);assert.ok(extensions>0);
 });
 
-test('coal stops only queued Chain openings, retaining every dollar and charged Double',()=>{
- let stopped=0,charged=0;
- for(let seed=0;seed<130;seed++)finish(startHuntRound({rangeId:'range2',seed:'coal-hunt-'+seed,now:0}),(r,c)=>c.find(cell=>r.pool[cell].prize.kind==='double')??c.find(cell=>r.pool[cell].prize.kind==='chain')??c[0],(r,s,before)=>{
-  if(s.prize.kind!=='coal')return;
-  assert.equal(totalHunt(r),totalHunt(before));assert.equal(r.bankCents,before.bankCents);assert.equal(r.nextCashMultiplier,before.nextCashMultiplier);
-  assert.equal(s.chainStopped,Math.max(0,before.chainQueue.length-(s.automatic?1:0)));
-  assert.deepEqual(r.chainQueue,[]);assert.equal(r.remaining,before.remaining-(s.automatic?0:1));
-  for(const cell of before.chainQueue.filter(c=>c!==s.cell))assert.deepEqual(r.assignments[cell],before.assignments[cell]);
-  stopped+=s.chainStopped>0;charged+=before.nextCashMultiplier>1;
+test('every reveal helps, carried Chain targets survive, and terminal ineffective bonuses become cash',()=>{
+ let fallbacks=0,carry=0;
+ for(let seed=0;seed<120;seed++)finish(startHuntRound({rangeId:HUNT_RANGES[seed%5].id,seed:'positive-hunt-'+seed,now:0}),(r,c)=>c.find(cell=>r.pool[cell].prize.kind==='double')??c.find(cell=>r.pool[cell].prize.kind==='chain')??c[0],(r,s,before)=>{
+  assert.notEqual(s.prize.kind,'coal');assert.equal(s.chainStopped,0);
+  const carried=before.chainQueue.filter(cell=>cell!==s.cell);assert.deepEqual(s.chainQueueAfter.slice(0,carried.length),carried);carry+=carried.length>0;
+  assert.ok(s.totalAfter>s.totalBefore||s.granted>0||s.chainGranted>0||s.multiplierAfter>s.multiplierBefore||s.nextCashMultiplierAfter>s.nextCashMultiplierBefore);
+  if(s.prize.fallback){fallbacks++;assert.equal(s.prize.kind,'cash');assert.equal(s.prize.baseCents,100);assert.equal(s.prize.originalKind,s.committedPrize.kind);}
  });
- assert.ok(stopped>0);assert.ok(charged>0);
+ assert.ok(fallbacks>0&&carry>0);
 });
 
-test('multiple Doubles stack, cash spends the actual charge, and a round may end with a charge unused',()=>{
+test('multiple Doubles stack and all charges are spent or paid before completion',()=>{
  let stacked=0,spent=0,unused=0;
  for(let seed=0;seed<80;seed++){
   const r=finish(startHuntRound({rangeId:'range4',seed:'double-hunt-'+seed,now:0}),(r,c)=>c.find(cell=>r.pool[cell].prize.kind==='double')??c[0],(r,s,before)=>{
@@ -112,11 +110,11 @@ test('multiple Doubles stack, cash spends the actual charge, and a round may end
   unused+=r.nextCashMultiplier>1;
  }
  assert.ok(stacked>0&&spent>0);
- // Picking a Double last is allowed; no gold present or automatic rescue consumes it.
- for(let seed=0;seed<150&&!unused;seed++){
-  const r=finish(startHuntRound({rangeId:'range1',seed:'unused-hunt-'+seed,now:0}),(r,c)=>r.remaining===1?c.find(cell=>r.pool[cell].prize.kind==='double')??c[0]:c.find(cell=>r.pool[cell].prize.kind==='cash')??c[0]);unused+=r.nextCashMultiplier>1;
+ // A terminal Double becomes its pre-funded cash alternative.
+ let terminalFallback=0;for(let seed=0;seed<150&&!terminalFallback;seed++){
+  const r=finish(startHuntRound({rangeId:'range1',seed:'unused-hunt-'+seed,now:0}),(r,c)=>r.remaining===1?c.find(cell=>r.pool[cell].prize.kind==='double')??c[0]:c.find(cell=>r.pool[cell].prize.kind==='cash')??c[0]);terminalFallback+=r.opened.at(-1).prize.originalKind==='double';assert.equal(r.nextCashMultiplier,1);
  }
- assert.ok(unused>0);
+ assert.equal(unused,0);assert.ok(terminalFallback>0);
 });
 
 test('replay preserves the full sealed board while different choices can change its ending',()=>{

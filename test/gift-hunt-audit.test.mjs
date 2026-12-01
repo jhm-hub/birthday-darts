@@ -37,13 +37,15 @@ function complete(round,choose=(r,c)=>c[0],visit=()=>{}){
    else assert.deepEqual(round.assignments[key],entry,'Untouched gifts keep their contents');
   }
   if(shot.prize.kind==='cash')assert.equal(shot.prize.awardedCents,shot.prize.baseCents*before.nextCashMultiplier);
-  if(shot.prize.kind==='coal'){
-   assert.equal(round.cashCents,before.cashCents);assert.equal(round.multiplier,before.multiplier);
-   assert.equal(round.nextCashMultiplier,before.nextCashMultiplier);assert.deepEqual(round.chainQueue,[]);
-  }
+  assert.notEqual(shot.prize.kind,'coal','A current hunt never reveals a negative pick');
+  assert.equal(shot.chainStopped,0,'No reward cancels an earned Chain');
+  const carried=before.chainQueue.filter(c=>c!==cell);
+  assert.deepEqual(round.chainQueue.slice(0,carried.length),carried,'Every remaining linked gift survives in order');
+  assert.ok(shot.totalAfter>shot.totalBefore||shot.granted>0||shot.chainGranted>0||shot.multiplierAfter>shot.multiplierBefore||shot.nextCashMultiplierAfter>shot.nextCashMultiplierBefore,'Every reveal gives cash or an effective bonus');
+  if(round.completedAt!==null)assert.ok(shot.totalAfter>shot.totalBefore,'The final pick must pay, never leave an unusable bonus');
   visit(round,shot,before);
  }
- assert.equal(round.remaining,0);assert.deepEqual(round.chainQueue,[]);
+ assert.equal(round.remaining,0);assert.deepEqual(round.chainQueue,[]);assert.equal(round.nextCashMultiplier,1,'Every earned next-cash charge is used or paid out');
  assert.ok(totalHunt(round)>=round.range.min*100&&totalHunt(round)<=round.range.max*100);
  assert.equal(validateHuntRound(round),totalHunt(round));
  assert.deepEqual(availableHuntCells(round),[]);return round;
@@ -59,6 +61,7 @@ test('audit: funded starting bank, all 25 choices and no reserved ending',()=>{
   assert.ok(availableHuntCells(r).includes('4:4'));assert.equal(r.finalCell,null);assert.equal(r.finalPending,false);
   assert.ok(!('band' in r));assert.ok(r.proof.maxBonusCents<=100*(range.max-range.min));
   const prizes=Object.values(r.pool).map(entry=>entry.prize);
+  assert.ok(prizes.every(p=>p.kind!=='coal'),'Sealed boards contain no coal');
   assert.ok(prizes.filter(p=>p.kind==='cash').every(p=>p.value>=1&&p.value<=25&&p.baseCents===p.value*100));
   withoutDouble+=!prizes.some(p=>p.kind==='double');withoutChain+=!prizes.some(p=>p.kind==='chain');withoutMultiply+=!prizes.some(p=>p.kind==='multiply');
   const fixed=copy(r.pool);openHunt(r,'4:4',11);assert.deepEqual(r.pool,fixed);
@@ -89,7 +92,7 @@ test('audit: independent blind and adversarial routes preserve bank, fixed gifts
 });
 
 test('audit: Chain follows nearest unopened positions and grants automatic openings separately',()=>{
- let links=0,extended=0;
+ let links=0;
  for(let seed=0;seed<14;seed++)complete(startHuntRound({rangeId:'range4',seed:'audit-near-'+seed,now:0}),
   (r,c)=>c.find(k=>r.pool[k].prize.kind==='chain')??c[0],(r,s,before)=>{
    if(s.prize.kind!=='chain')return;
@@ -102,30 +105,21 @@ test('audit: Chain follows nearest unopened positions and grants automatic openi
     assert.ok(candidates.has(target));assert.equal(distance(from,target),Math.min(...[...candidates].map(c=>distance(from,c))));
     candidates.delete(target);from=target;links++;
    }
-   if(s.automatic&&added.length)extended++;
   });
- assert.ok(links>0&&extended>0,'A Chain can find and extend another Chain');
+ assert.ok(links>0,'Real linked presents follow the nearest unopened route');
 });
 
-test('audit: coal stops only the outstanding cascade and leaves cancelled gifts selectable',()=>{
- let witness=null;
- for(let seed=0;seed<100&&!witness;seed++){
-  const r=startHuntRound({rangeId:'range3',seed:'audit-coal-'+seed,now:0});
-  while(r.completedAt===null){
-   const before=copy(r),c=availableHuntCells(r),cell=r.chainQueue[0]??c.find(k=>r.pool[k].prize.kind==='chain')??c[0];
-   const shot=openHunt(r,cell,r.opened.length+1);
-   if(shot.chainStopped){witness={r,shot,before};break;}
-  }
- }
- assert.ok(witness,'Find a real committed coal card inside a cascade');
- const {r,shot,before}=witness,cancelled=before.chainQueue.slice(1);
- assert.equal(shot.automatic,true);assert.equal(shot.prize.kind,'coal');assert.equal(shot.chainStopped,cancelled.length);
- assert.equal(r.remaining,before.remaining);assert.equal(r.allocated,before.allocated);
- assert.equal(totalHunt(r),totalHunt(before));assert.equal(r.nextCashMultiplier,before.nextCashMultiplier);
- assert.deepEqual(r.chainQueue,[]);assert.equal(validateHuntRound(r),totalHunt(r));
- for(const cell of cancelled)assert.deepEqual(r.assignments[cell],before.assignments[cell]);
- if(r.remaining){assert.ok(cancelled.every(cell=>availableHuntCells(r).includes(cell)));openHunt(r,cancelled[0],r.opened.length+1);}
- complete(r);
+test('audit: every earned Chain completes without cancellation and money only grows',()=>{
+ let automatic=0,extended=0;
+ for(let seed=0;seed<24;seed++)complete(startHuntRound({rangeId:'range4',seed:'audit-positive-chain-'+seed,now:0}),
+  (r,c)=>c.find(k=>r.pool[k].prize.kind==='chain')??c.find(k=>['row','column','extra'].includes(r.pool[k].prize.kind))??c[0],
+  (r,s,before)=>{
+   assert.equal(s.chainStopped,0);assert.ok(r.coalCount===0||r.coalCount===undefined);
+   const outstanding=before.chainQueue.filter(c=>c!==s.cell);
+   assert.deepEqual(r.chainQueue.slice(0,outstanding.length),outstanding);
+   automatic+=Number(s.automatic);extended+=Number(s.automatic&&s.chainGranted>0);
+  });
+ assert.ok(automatic>0&&extended>0,'Real cascades and Chain-on-Chain extensions remain possible');
 });
 
 test('audit: finite-opening ceiling is independently tight on a one-booster example',()=>{
@@ -143,24 +137,58 @@ test('audit: finite-opening ceiling is independently tight on a one-booster exam
  assert.ok(250000+actualMax<=1000000);
 });
 
-test('audit: the last pick can fizzle or leave an unused charge without a rescue opening',()=>{
- for(const ending of ['coal','double']){
-  let round=null,endingCell=null;
-  for(let seed=0;seed<100&&!round;seed++){
-   const candidate=startHuntRound({rangeId:'range4',seed:'audit-ending-'+seed,now:0}),cells=availableHuntCells(candidate);
-   const end=cells.find(c=>candidate.pool[c].prize.kind===ending);
-   if(end&&cells.filter(c=>candidate.pool[c].prize.kind==='cash').length>=4){round=candidate;endingCell=end;}
+// Independent finite-state enumerator: every order of these small piles is
+// explored, including bonuses that become their committed cash fallback.
+function exhaustivePositiveMaximum(cards){
+ let maximum=0,terminals=0;
+ function visit(left,picks,cash=0,multiplier=1,charge=1){
+  if(!picks||!left.length){assert.equal(charge,1);maximum=Math.max(maximum,cash*multiplier);terminals++;return;}
+  for(let i=0;i<left.length;i++){
+   const card=left[i],rest=left.filter((_,j)=>j!==i);let nextPicks=picks-1,nextCash=cash,nextRate=multiplier,nextCharge=charge;
+   const grant=['extra','row','column','chain'].includes(card.kind)?Math.min(card.value,Math.max(0,rest.length-nextPicks)):0;
+   const fallback=card.kind!=='cash'&&(
+    ['extra','row','column','chain'].includes(card.kind)&&grant===0||
+    card.kind==='double'&&nextPicks===0||card.kind==='multiply'&&nextPicks===0&&cash===0);
+   if(card.kind==='cash'||fallback){nextCash+=(fallback?card.fallbackCents:card.baseCents)*charge;nextCharge=1;}
+   else if(card.kind==='multiply')nextRate*=card.value;
+   else if(card.kind==='double')nextCharge*=2;
+   else nextPicks+=grant;
+   if(nextPicks===0&&nextCharge>1){nextCash+=100*(nextCharge-1);nextCharge=1;}
+   visit(rest,nextPicks,nextCash,nextRate,nextCharge);
   }
-  assert.ok(round);
-  for(let pick=0;pick<4;pick++)openHunt(round,availableHuntCells(round).find(c=>round.pool[c].prize.kind==='cash'),pick+1);
-  const banked=totalHunt(round),shot=openHunt(round,endingCell,5);
-  assert.equal(shot.prize.kind,ending);assert.equal(totalHunt(round),banked);
-  assert.equal(round.opened.length,5);assert.equal(round.completedAt,5);
-  assert.equal(round.remaining,0);assert.deepEqual(round.chainQueue,[]);assert.equal(round.finalPending,false);
-  assert.equal(shot.encoreGranted,0);assert.equal(shot.finalGift,false);
-  assert.equal(round.nextCashMultiplier,ending==='double'?2:1);
-  assert.equal(validateHuntRound(round),banked);
  }
+ visit(cards,Math.min(5,cards.length));return {maximum,terminals};
+}
+
+test('audit: independent exhaustive orders fund fallback cash and unused-charge cashouts',()=>{
+ const cash=n=>({kind:'cash',value:n,baseCents:n*100});
+ const bonus=(kind,value)=>({kind,value,fallbackCents:100});
+ const pools=[
+  [cash(25),cash(1),bonus('multiply',64),bonus('double',2),bonus('double',2),bonus('extra',1)],
+  [cash(1),cash(3),bonus('multiply',2),bonus('multiply',4),bonus('double',2),bonus('chain',2),bonus('extra',3),bonus('extra',1)],
+  [bonus('multiply',2),bonus('multiply',4),bonus('multiply',8),bonus('double',2),bonus('double',2)],
+ ];
+ for(const cards of pools){
+  const exact=exhaustivePositiveMaximum(cards),bound=huntPoolBound(cards);
+  assert.ok(exact.terminals>=120);assert.ok(exact.maximum>0);
+  assert.ok(bound.maxBonusCents>=exact.maximum,'Every draw order must fit: '+exact.maximum+' > '+bound.maxBonusCents);
+ }
+});
+
+test('audit: a final Double pays cash instead of leaving an unusable charge',()=>{
+ let round=null,endingCell=null;
+ for(let seed=0;seed<100&&!round;seed++){
+  const candidate=startHuntRound({rangeId:'range4',seed:'audit-positive-ending-'+seed,now:0}),cells=availableHuntCells(candidate);
+  const end=cells.find(c=>candidate.pool[c].prize.kind==='double');
+  if(end&&cells.filter(c=>candidate.pool[c].prize.kind==='cash').length>=4){round=candidate;endingCell=end;}
+ }
+ assert.ok(round);
+ for(let pick=0;pick<4;pick++)openHunt(round,availableHuntCells(round).find(c=>round.pool[c].prize.kind==='cash'),pick+1);
+ const banked=totalHunt(round),shot=openHunt(round,endingCell,5);
+ assert.equal(shot.committedPrize.kind,'double');assert.equal(shot.prize.kind,'cash');assert.ok(totalHunt(round)>banked);
+ assert.equal(round.opened.length,5);assert.equal(round.completedAt,5);assert.equal(round.remaining,0);
+ assert.deepEqual(round.chainQueue,[]);assert.equal(round.finalPending,false);assert.equal(shot.encoreGranted,0);assert.equal(shot.finalGift,false);
+ assert.equal(round.nextCashMultiplier,1);assert.equal(validateHuntRound(round),totalHunt(round));
 });
 
 test('audit: reload and replay retain exact rewards, bank, choices and pending cascades',()=>{

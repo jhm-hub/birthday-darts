@@ -1,7 +1,7 @@
 import {activeGiftSVG} from './gift-concept-art.js';
 import {giftUnwrapMotion,applyGiftUnwrap} from './gift-unwrap-motion.js';
 import {giftFinalBow} from './gift-finale-art.js';
-import {varietyBonusMotion,varietyCoalArt} from './gift-variety-bonus-motion.js';
+import {varietyBonusMotion} from './gift-variety-bonus-motion.js';
 import {VARIETY_BONUS_BEATS,varietyBonusKind} from './gift-variety-bonus-timing.js';
 import {varietyBoardMotion,varietyBoardCell} from './gift-variety-board-motion.js';
 import {varietyPresentationShot,varietyTotalFlow,varietyFinalePresentation} from './gift-variety-presentation.js';
@@ -30,8 +30,7 @@ export function huntBoardPresentation(round,flight,time,{reduced=false}={}){
  const queue=[...(unrevealed?(prior?.chainQueue??shot.chainQueueBefore??[]):round?.chainQueue??[])].filter(cell=>!opened.has(cell));
  const pending=unrevealed?(prior?.nextCashMultiplier??shot.nextCashMultiplierBefore??1):(round?.nextCashMultiplier??1);
  return {identity:String(round?.boardId??round?.id??''),rows:layout.rows,cols:layout.cols,layout,opened,
-  flight:shot,active,unrevealed,remaining,queue,chainRemaining:queue.length,pending,
-  chainStopped:unrevealed?0:Number(shot?.chainStopped??0)};
+  flight:shot,active,unrevealed,remaining,queue,chainRemaining:queue.length,pending};
 }
 
 /** Existing collection motion receives whole totals, including the protected bank. */
@@ -53,17 +52,14 @@ export function huntEffectShot(shot){
  return p?.kind==='cash'&&Number(p.awardedCents)>Number(p.baseCents)&&Number(p.baseCents)>0?{...shot,prize:{...p,awardedCents:Number(p.baseCents)*2}}:shot;
 }
 
-/** A visible route joins the real queued presents; coal briefly extinguishes it. */
+/** The route always follows the real remaining queue, without a losing state. */
 export function huntChainRoute(presentation,time,{cellPoint,reduced=false}={}){
- const shot=presentation.flight,stopped=presentation.active&&!presentation.unrevealed&&shot?.chainStopped>0;
- const age=stopped?time-shot.revealAt:0;
- const queue=stopped?(shot.chainQueueBefore??[]).filter(cell=>cell!==shot.cell):presentation.queue;
- const source=stopped?shot.cell:[...presentation.opened.keys()].at(-1);
- if(!queue.length||stopped&&(reduced||age>=280))return {path:'',opacity:0,stopped};
+ const queue=presentation.queue,source=[...presentation.opened.keys()].at(-1);
+ if(!queue.length)return {path:'',opacity:0};
  const cells=[...(source?[source]:[]),...queue],points=cells.map(cellPoint).filter(Boolean);
- if(points.length<2)return {path:'',opacity:0,stopped};
+ if(points.length<2)return {path:'',opacity:0};
  const segments=points.map((p,i)=>i?'H'+p.x.toFixed(2)+' V'+p.y.toFixed(2):'M'+p.x.toFixed(2)+' '+p.y.toFixed(2));
- return {path:segments.join(' '),opacity:stopped?.42*(1-ease(age/280)):.38,stopped};
+ return {path:segments.join(' '),opacity:.38};
 }
 
 export function huntBonusLabel(shot,{unrevealed=false}={}){
@@ -93,9 +89,9 @@ export function huntReward(shot){
   return {title:'+'+money(contribution),detail,cell:money(awarded),small:applied>1n?money(base)+' ×'+applied:'',color:'#fff0b2'};
  }
  if(kind==='multiply'){
-  const cue=huntBonusCue(shot);
+  const cue=huntBonusCue(shot),chargePaid=cents(p.chargeCashoutCents);
   return {title:cue.stacked?'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor:'×'+p.value+' bonus boost',
-   detail:cue.stacked?'Multipliers stacked · bank stays safe':'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor+' · bank stays safe',cell:'×'+p.value,small:cue.stacked?'stacked':'bonus',color:cue.tier===3?'#ffe3ac':'#e6c3ff'};
+   detail:chargePaid>0n?'Double paid +'+money(chargePaid):cue.stacked?'Multipliers stacked · bank stays safe':'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor+' · bank stays safe',cell:'×'+p.value,small:cue.stacked?'stacked':'bonus',color:cue.tier===3?'#ffe3ac':'#e6c3ff'};
  }
  if(kind==='double'){
   const charged=Number(shot.nextCashMultiplierAfter??2),stacked=Number(shot.nextCashMultiplierBefore??1)>1;
@@ -107,7 +103,9 @@ export function huntReward(shot){
   const cue=huntBonusCue(shot),queued=shot.chainQueueAfter?.length??count;
   return {title:count?(cue.stacked?'Chain extended!':'Chain reaction!'):'Every pick is yours',detail:count?'+'+count+' '+(count===1?'present':'presents')+' · '+queued+' linked next':'All remaining picks are already yours',cell:count?'+'+count:'Ready',small:count?(count===1?'open':'opens'):'',color:'#aff2d9'};
  }
- if(kind==='coal')return {title:shot.chainStopped>0?'Chain stopped':'A little coal',detail:'Collected money stays safe',cell:'Coal',small:shot.chainStopped>0?'chain ends':'',color:'#d2cddd'};
+ // Only retained historical records use this neutral label. New rounds never
+ // generate this kind; do not invent an award while preserving saved totals.
+ if(kind==='coal')return {title:'Earlier pick',detail:'Saved before the update',cell:'Opened',small:'',color:'#e8cddd'};
  if(kind==='row'||kind==='column'){
   const added=Math.max(0,Number(kind==='row'?shot.rowsAfter-shot.rowsBefore:shot.colsAfter-shot.colsBefore)||0);
   const count=Math.max(0,Number(p.granted??p.value??1));
@@ -185,7 +183,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    let button=buttons.get(cell);
    if(!button){
     button=document.createElement('button');button.type='button';button.className='vg-cell';button.dataset.cell=cell;
-    button.innerHTML=huntGiftArt(round.colorSeed??round.id,cell)+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span>'+varietyCoalArt()+'<span class="gh-next-cue" aria-hidden="true">NEXT</span><span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
+    button.innerHTML=huntGiftArt(round.colorSeed??round.id,cell)+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span><span class="gh-next-cue" aria-hidden="true">NEXT</span><span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
     button.addEventListener('click',()=>onPick(cell));board.append(button);buttons.set(cell,button);
    }
    const arrival=varietyBoardCell(row,col,rows,cols,layout);
@@ -214,12 +212,6 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    if(selected&&payoff.active)button.style.setProperty('--prize-scale',String(payoff.scale));
    button.dataset.prizeVisible=String(!!shot&&prize.visible);
    [...button.querySelectorAll('.vg-prize-glints i')].forEach((star,i)=>{const p=giftPrizeSpark(i,prize.age,{reduced:reduced.matches});star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.opacity=String(selected&&prize.visible&&!varietyBonusKind(flight)?p.opacity:0);});
-   const coal=selected&&bonus.kind==='coal'?bonus.coal:{y:0,squash:0,puffs:[]};
-   button.style.setProperty('--vg-coal-y',coal.y+'px');button.style.setProperty('--vg-coal-squash',String(coal.squash));
-   [...button.querySelectorAll('.vg-coal i')].forEach((puff,i)=>{
-    const p=coal.puffs[i];puff.style.opacity=String(p?.opacity??0);
-    puff.style.transform=`translate(${p?.x??0}px,${p?.y??0}px) scale(${p?.scale??1})`;
-   });
    button.style.setProperty('--vg-spark','0');
   }
   for(const [cell,button] of buttons){const [r,c]=cell.split(':').map(Number);button.hidden=r>=rows||c>=cols;}
@@ -229,7 +221,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   const last=varietyPresentationShot((round.opened??[]).at(-1));
   const announcement=active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
   const copy=announcement?huntReward(announcement):null;
-  $('.vg-bar-label').textContent=copy?(announcement.prize.kind==='coal'&&announcement.chainStopped>0?'CHAIN STOPPED':announcement.prize.kind==='multiply'?(huntBonusCue(announcement).tier===3?'MEGA BONUS BOOST':huntBonusCue(announcement).stacked?'BONUS STACKED':'BONUS BOOST'):announcement.prize.kind==='chain'?(announcement.automatic?'CHAIN EXTENDED':'CHAIN REACTION'):huntBonusLabel(announcement)):active&&flight.automatic?huntBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
+  $('.vg-bar-label').textContent=copy?(announcement.prize.kind==='multiply'?(huntBonusCue(announcement).tier===3?'MEGA BONUS BOOST':huntBonusCue(announcement).stacked?'BONUS STACKED':'BONUS BOOST'):announcement.prize.kind==='chain'?(announcement.automatic?'CHAIN EXTENDED':'CHAIN REACTION'):huntBonusLabel(announcement)):active&&flight.automatic?huntBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
   $('.vg-bar-title').textContent=copy?.title??(active?(flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!!round.viewer&&round.viewer.length>20;
@@ -260,7 +252,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   badge.style.setProperty('--vg-badge-release',String(bonus.release));
   stage.dataset.bonus=bonus.kind??'';
   const route=huntChainRoute(presentation,now,{cellPoint,reduced:reduced.matches}),routePath=$('.gh-chain-route');
-  routePath.setAttribute('d',route.path);routePath.setAttribute('opacity',String(route.opacity));routePath.classList.toggle('gh-extinguished',route.stopped);
+  routePath.setAttribute('d',route.path);routePath.setAttribute('opacity',String(route.opacity));
   $('.gh-secured').textContent=money(collection.secured)+' secured';
   chainPaths.forEach((path,i)=>{const link=bonus.links[i];path.setAttribute('d',link?.path??'');path.setAttribute('opacity',String(link?.opacity??0));});
   const glints=bonus.kind==='chain'?bonus.links.filter(link=>link.opacity>0).map(link=>({...link.head,opacity:link.opacity,size:3,color:'#b9ffe5'})):bonus.glints;
@@ -279,7 +271,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    $('.vg-finale>p').textContent=money(round.bankCents)+' secured + '+money(collection.earned)+' bonus';
   }
   root.dataset.phase=finished?'total':active?'unwrapping':chainRemaining>0?'chain':'ready';
-  root.dataset.boardId=presentation.identity;root.dataset.chainStopped=String(presentation.chainStopped);root.dataset.chainRemaining=String(chainRemaining);root.dataset.secured=String(collection.secured);
+  root.dataset.boardId=presentation.identity;root.dataset.chainRemaining=String(chainRemaining);root.dataset.secured=String(collection.secured);
   root.dataset.displayedTotal=String(bank);root.dataset.rows=String(rows);root.dataset.cols=String(cols);
   if(active||layout.active||ending.active||announcement)raf=requestAnimationFrame(render);
  }

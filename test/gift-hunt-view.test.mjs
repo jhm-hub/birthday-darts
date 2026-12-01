@@ -14,7 +14,7 @@ function fixture(kind='cash'){
   rowsBefore:5,colsBefore:5,rowsAfter:5,colsAfter:5,remainingBefore:3,remainingAfter:2,
   cashCentsBefore:500,cashCentsAfter:800,multiplierBefore:2,multiplierAfter:2,totalBefore:11000,totalAfter:11600,
   nextCashMultiplierBefore:1,nextCashMultiplierAfter:1,chainQueueBefore:[],chainQueueAfter:[],chainRemainingBefore:0,chainRemainingAfter:0,chainCountBefore:0,chainCount:0,
-  chainStopped:0,automatic:false,prize:{kind,value:3,baseCents:300,awardedCents:300,appliedMultiplier:1}};
+  automatic:false,prize:{kind,value:3,baseCents:300,awardedCents:300,appliedMultiplier:1}};
  const round={...before,opened:[old,shot],remaining:2,cashCents:800};
  return {before,shot,round};
 }
@@ -50,19 +50,35 @@ test('stacked Doubles show actual factors and whole payout while retaining the c
  const double=huntReward({prize:{kind:'double'},nextCashMultiplierBefore:4,nextCashMultiplierAfter:8});assert.equal(double.title,'Next cash ×8');assert.equal(double.cell,'×8');
 });
 
-test('coal keeps the current queue hidden until reveal, then extinguishes the links without changing bank or picks',()=>{
- const f=fixture('coal');Object.assign(f.before,{chainQueue:['2:1','2:2','2:3'],chainCount:3});
- Object.assign(f.shot,{automatic:true,chainIndex:1,chainCountBefore:3,chainCount:3,chainStopped:2,remainingAfter:3,chainQueueBefore:['2:1','2:2','2:3'],chainQueueAfter:[],cashCentsAfter:500,totalAfter:11000,prize:{kind:'coal',value:0}});
- Object.assign(f.round,{remaining:3,cashCents:500,chainQueue:[]});
+test('legacy blank picks retain neutral history without inventing money or clearing current links',()=>{
+ const shot={prize:{kind:'coal',value:0},chainStopped:3,totalBefore:10000,totalAfter:10000};
+ assert.deepEqual(huntReward(shot),{title:'Earlier pick',detail:'Saved before the update',cell:'Opened',small:'',color:'#e8cddd'});
+ const route=huntChainRoute({flight:shot,active:true,unrevealed:false,queue:['2:2','2:3'],opened:new Map([['2:1',shot]])},1000,{cellPoint:point});
+ assert.ok(route.path);assert.equal(route.opacity,.38);assert.equal(shot.totalAfter,10000);
+});
+
+test('a final multiplier includes charged cash at the same 720ms collection contact',()=>{
+ const f=fixture('multiply');Object.assign(f.shot,{prize:{kind:'multiply',value:4,chargeCashoutBaseCents:100,chargeCashoutFactor:2,chargeCashoutCents:800},cashCentsAfter:600,multiplierAfter:8,totalAfter:14800});
+ Object.assign(f.round,{cashCents:600,multiplier:8});
+ assert.equal(huntReward(f.shot).detail,'Double paid +$8');
+ assert.equal(huntTotalFlow(f.round,f.shot,2919).total,11000);assert.equal(huntTotalFlow(f.round,f.shot,2920).total,14800);
+ assert.equal(huntTotalFlow(f.round,f.shot,2920).secured,10000);
+});
+
+test('automatic cash leaves the remaining Chain linked and hides its cash until reveal',()=>{
+ const f=fixture('cash');Object.assign(f.before,{chainQueue:['2:1','2:2','2:3'],chainCount:3,nextCashMultiplier:2});
+ Object.assign(f.shot,{automatic:true,chainIndex:1,chainCountBefore:3,chainCount:3,remainingAfter:3,
+  chainQueueBefore:['2:1','2:2','2:3'],chainQueueAfter:['2:2','2:3'],cashCentsAfter:1100,totalAfter:12200,
+  nextCashMultiplierBefore:2,nextCashMultiplierAfter:1,prize:{kind:'cash',value:6,baseCents:300,awardedCents:600,appliedMultiplier:2}});
+ Object.assign(f.round,{remaining:3,cashCents:1100,chainQueue:['2:2','2:3'],nextCashMultiplier:1});
  const early=huntBoardPresentation(f.round,f.shot,2199),hit=huntBoardPresentation(f.round,f.shot,2200);
- assert.deepEqual(early.queue,['2:1','2:2','2:3']);assert.equal(early.chainStopped,0);assert.equal(early.opened.has('2:1'),false);
- assert.deepEqual(hit.queue,[]);assert.equal(hit.chainStopped,2);assert.equal(hit.remaining,3);assert.equal(hit.opened.has('2:1'),true);
- assert.equal(huntTotalFlow(f.round,f.shot,2200).total,11000);assert.equal(huntTotalFlow(f.round,f.shot,2200).earned,1000);
- const oldPath=huntChainRoute(early,2199,{cellPoint:point});assert.ok(oldPath.path);assert.equal(oldPath.stopped,false);
- const broken=huntChainRoute(hit,2200,{cellPoint:point});assert.ok(broken.path);assert.equal(broken.stopped,true);assert.equal(broken.opacity,.42);
- assert.ok(huntChainRoute(hit,2340,{cellPoint:point}).opacity<.42);assert.equal(huntChainRoute(hit,2480,{cellPoint:point}).opacity,0);
- assert.equal(huntChainRoute(hit,2200,{cellPoint:point,reduced:true}).path,'');
- assert.equal(huntReward(f.shot).title,'Chain stopped');assert.equal(huntReward(f.shot).detail,'Collected money stays safe');
+ assert.deepEqual(early.queue,['2:1','2:2','2:3']);assert.equal(early.opened.has('2:1'),false);assert.equal(early.pending,2);
+ assert.deepEqual(hit.queue,['2:2','2:3']);assert.equal(hit.remaining,3);assert.equal(hit.opened.has('2:1'),true);assert.equal(hit.pending,1);
+ assert.equal(huntTotalFlow(f.round,f.shot,2200).total,11000);assert.equal(huntTotalFlow(f.round,f.shot,2820).total,12200);assert.equal(huntTotalFlow(f.round,f.shot,2820).secured,10000);
+ const route=huntChainRoute(hit,2200,{cellPoint:point});assert.ok(route.path);assert.equal(route.opacity,.38);
+ for(const time of [2340,2480,2820,3640])assert.deepEqual(huntChainRoute(hit,time,{cellPoint:point}),route);
+ assert.deepEqual(huntChainRoute(hit,2200,{cellPoint:point,reduced:true}),route);
+ assert.equal(huntReward(f.shot).title,'+$12');assert.equal(huntReward(f.shot).detail,'$3 ×2 · bonus ×2');
 });
 
 test('Chain extends only at its reveal and automatic openings leave manual picks intact',()=>{
@@ -91,8 +107,8 @@ test('sixth-edge rewards keep existing poses continuous and preserve opened gift
  }
 });
 
-test('cash, coal and bonus can all finish naturally and reload the same held total',()=>{
- for(const kind of ['cash','coal','double','multiply','chain']){
+test('cash and bonus can all finish naturally and reload the same held total',()=>{
+ for(const kind of ['cash','double','multiply','chain']){
   const f=fixture(kind);f.round.completedAt=f.shot.startAt;f.round.remaining=0;f.shot.remainingAfter=0;
   if(kind!=='cash'){Object.assign(f.shot,{cashCentsAfter:500,totalAfter:11000});f.round.cashCents=500;}
   const saved=JSON.stringify(f);

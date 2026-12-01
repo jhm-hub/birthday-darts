@@ -18,7 +18,7 @@ const player=()=>{const ctx=context(),a=createHuntAudio({createContext:()=>ctx})
 const cash=(id='cash')=>({id,startAt:1000,revealAt:2200,finishAt:3380,prize:{kind:'cash',baseCents:500,awardedCents:500}});
 
 test('ordinary rewards retain the approved stream palette; stronger cues never change prizes',()=>{
- for(const prize of [{kind:'cash',baseCents:100,awardedCents:100},{kind:'multiply',value:2},{kind:'double'},{kind:'coal'},
+ for(const prize of [{kind:'cash',baseCents:100,awardedCents:100},{kind:'multiply',value:2},{kind:'double'},
   {kind:'cash',baseCents:500,awardedCents:1000,appliedMultiplier:2}])assert.deepEqual(huntRevealScore({prize}),varietyRevealScore({prize}));
  for(const multiplier of [4,8]){
   const prize={kind:'cash',baseCents:500,awardedCents:500*multiplier,appliedMultiplier:multiplier};
@@ -27,11 +27,13 @@ test('ordinary rewards retain the approved stream palette; stronger cues never c
  }
 });
 
-test('a real coal break replaces the bounce with one short descending relay',()=>{
- const simple=huntRevealScore({prize:{kind:'coal'},chainStopped:0}),stopped=huntRevealScore({prize:{kind:'coal'},chainStopped:3});
- assert.deepEqual(simple.map(n=>n.beat),['impact','bounce']);assert.deepEqual(stopped.map(n=>n.beat),['impact','chain-stop']);
- const cue=stopped[1];assert.equal(cue.atMs,285);assert.ok(cue.endFrequency<cue.frequency);assert.ok(cue.lengthMs<=180);
- assert.ok(varietyScorePeakBound(stopped)*VARIETY_MASTER_GAIN<.05);assert.ok(stopped.every(n=>n.atMs+n.lengthMs<720));
+test('retired and unknown rewards cannot play a losing sound in Bonus Hunt',()=>{
+ for(const kind of ['coal','empty','unknown']){
+  assert.deepEqual(huntRevealScore({prize:{kind},chainStopped:3}),[]);
+  assert.deepEqual(huntRevealScore({kind}),[]);
+ }
+ const {a,ctx}=player();a.reveal({id:'retired',prize:{kind:'coal'},chainStopped:3});assert.equal(sources(ctx).length,0);
+ a.reveal(cash('next-cash'));assert.ok(sources(ctx).length>0);
 });
 
 test('new edges and Chains play only contacts actually awarded',()=>{
@@ -70,6 +72,8 @@ test('big multipliers and true stacks build briefly, then land exactly with the 
   assert.equal(score.at(-1).voice,'jewel');
  }
  assert.notDeepEqual(big,huge);assert.deepEqual(stack,big);
+ const settled=multiply(8,2);settled.prize={...settled.prize,chargeCashoutBaseCents:100,chargeCashoutFactor:2,chargeCashoutCents:1600};
+ assert.deepEqual(huntRevealScore(settled),huntRevealScore(multiply(8,2)),'final charge cashout shares the existing payoff without another score');
  const singleDouble={prize:{kind:'double'},nextCashMultiplierBefore:1,nextCashMultiplierAfter:2};
  const stackedDouble={...singleDouble,nextCashMultiplierBefore:2,nextCashMultiplierAfter:4};
  assert.notDeepEqual(huntRevealScore(singleDouble),huntRevealScore(stackedDouble));

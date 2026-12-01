@@ -1,6 +1,6 @@
 import {
  HUNT_RANGES,startHuntRound,openHunt,availableHuntCells,
- validateHuntRound,publicHuntRound,replayHuntRound,totalHunt,
+ validateHuntRound,publicHuntRound,replayHuntRound,totalHunt,upgradeHuntRound,
 } from './gift-hunt-game.js';
 import {createHuntView} from './gift-hunt-view.js';
 import {createHuntAudio} from './gift-hunt-audio.js';
@@ -12,19 +12,31 @@ const $=selector=>document.querySelector(selector);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:cents%100?2:0}).format(cents/100);
 let prefs={rangeId:'range1',viewer:'',volume:35,background:'dark'};
 let round=null,flight=null,reset=null,replayBasis=null,palette='',lastAttempt=null;
-let autoplay=false,queuedPick=false,nextAt=0,revealPlayed=null,finalPlayed=null,disposed=false,saveWarning='';
+let autoplay=false,queuedPick=false,nextAt=0,revealPlayed=null,finalPlayed=null,disposed=false,saveWarning='',upgradeNotice='';
 try{const stored=JSON.parse(localStorage.getItem(PREFS));if(stored&&typeof stored==='object')prefs={...prefs,...stored};}catch{}
 if(!HUNT_RANGES.some(range=>range.id===prefs.rangeId))prefs.rangeId='range1';
 prefs.viewer=typeof prefs.viewer==='string'?prefs.viewer.slice(0,32):'';
 prefs.volume=Math.max(0,Math.min(100,Number(prefs.volume)||0));
 try{
- const saved=JSON.parse(sessionStorage.getItem(SESSION));
+ const savedText=sessionStorage.getItem(SESSION),saved=JSON.parse(savedText);
  if(saved){
   if(saved.round)validateHuntRound(saved.round);
   if(saved.replayBasis)validateHuntRound(saved.replayBasis);
-  round=saved.round??null;replayBasis=saved.replayBasis??null;
+  const upgradingRound=saved.round?.version===1,upgrading=upgradingRound||saved.replayBasis?.version===1;
+  // Preserve the exact old session before the one-time rules upgrade. Keeping
+  // the same live key lets Faith refresh her existing link without losing it.
+  if(upgrading)try{if(!sessionStorage.getItem('faith-presents-hunt-v1-backup-v1'))sessionStorage.setItem('faith-presents-hunt-v1-backup-v1',savedText);}catch{saveWarning='The saved hunt is restored, but this browser could not archive its old version. Keep this tab open.';}
+  round=saved.round?upgradeHuntRound(saved.round):null;replayBasis=saved.replayBasis?upgradeHuntRound(saved.replayBasis):null;
   palette=typeof saved.palette==='string'?saved.palette:randomUUID();
-  lastAttempt=saved.lastAttempt??null;flight=saved.flight??null;
+  lastAttempt=saved.lastAttempt??null;flight=upgradingRound?null:saved.flight??null;
+  if(upgrading){
+   upgradeNotice=round?.migration?.notice??'Game updated: your collected money is saved. New hunts have no dud gifts.';
+   const last=upgradingRound?round?.opened.at(-1):null;
+   // The committed old reward is retained, but its old animation does not
+   // restart as a new reward after the rules change.
+   if(last)Object.assign(last,{startAt:Date.now()-2501,revealAt:Date.now()-1401,finishAt:Date.now()-1});
+   try{sessionStorage.setItem(SESSION,JSON.stringify({round,flight,replayBasis,palette,lastAttempt}));}catch{saveWarning='Your collected money is restored, but this browser could not save the update. Keep this tab open to finish.';}
+  }
   if(flight){
    const last=round?.opened.at(-1);
    if(!last||last.id!==flight.id||!['startAt','revealAt','finishAt'].every(key=>Number.isFinite(flight[key]))||flight.startAt>flight.revealAt||flight.revealAt>=flight.finishAt)throw Error('Invalid saved reveal.');
@@ -58,8 +70,9 @@ function project(source){
 function prizeText(prize,shot){
  if(prize.kind==='cash'){const award=prize.awardedCents??prize.baseCents;const factor=prize.baseCents?award/prize.baseCents:1;return (factor>1?money(prize.baseCents)+' ×'+factor+' = ':'')+money(award)+' bonus cash';}
  if(prize.kind==='chain')return 'Chain Reaction · '+(shot?.chainGranted??prize.granted??prize.value)+' linked gifts';
- if(prize.kind==='coal')return shot?.chainStopped?'Coal · chain stopped, money safe':'Coal · money safe';
- return {multiply:'×'+prize.value+' bonus boost',double:'Double next cash',row:'+1 row',column:'+1 column',extra:'+'+(prize.granted??prize.value)+' picks'}[prize.kind]??'Bonus';
+ if(prize.kind==='coal')return 'Earlier pick · saved before the update';
+ const label={multiply:'×'+prize.value+' bonus boost',double:'Double next cash',row:'+1 row',column:'+1 column',extra:'+'+(prize.granted??prize.value)+' picks'}[prize.kind]??'Bonus';
+ return label+(prize.chargeCashoutCents?' · Double paid '+money(prize.chargeCashoutCents):'');
 }
 function render(){
  view.update({round:project(round),flight,reset});
@@ -72,7 +85,8 @@ function render(){
  }
  $('#hunt-view').dataset.auto=String(autoplay);$('#hunt-view').dataset.roundId=round?.id??'';
  $('#hunt-reveal').hidden=round?.completedAt==null||!!flight;
- $('#hunt-comparison-note').textContent=lastAttempt?'Previous path: '+money(lastAttempt.total)+' from '+lastAttempt.picks+' presents. Replay to try another route.':'Same presents, different route. Replay restores the exact gifts and colours.';
+ $('#hunt-replay').textContent=replayBasis?.migration?'Start updated hunt':'Replay this board';
+ $('#hunt-comparison-note').textContent=replayBasis?.migration?'Your earlier hunt is preserved. Start an updated hunt for the full bonus board.':lastAttempt?'Previous path: '+money(lastAttempt.total)+' from '+lastAttempt.picks+' presents. Replay to try another route.':'Same presents, different route. Replay restores the exact gifts and colours.';
 }
 function forgetAudit(){const audit=$('#hunt-unopened');audit.hidden=true;audit.replaceChildren();}
 function useRound(next,{replaying=false}={}){
@@ -86,7 +100,7 @@ function start(id=prefs.rangeId){
 }
 function replay(){
  audio.unlock();if(!replayBasis){message('Start a hunt first. Replay will restore the same presents.');return;}
- try{if(round?.opened.length)lastAttempt={total:totalHunt(round),picks:round.opened.length,completed:round.completedAt!=null};useRound(replayHuntRound(replayBasis,{now:Date.now()}),{replaying:true});message('Same gifts restored. Choose another starting point.');}catch(error){message(error.message);}
+ try{const updated=!!replayBasis.migration;if(round?.opened.length)lastAttempt={total:totalHunt(round),picks:round.opened.length,completed:round.completedAt!=null};useRound(replayHuntRound(replayBasis,{now:Date.now()}),{replaying:!updated});message(updated?'Updated hunt ready. Every gift gives cash or a useful bonus.':'Same gifts restored. Choose another starting point.');}catch(error){message(error.message);}
 }
 function beginPick(cell=null){
  if(!round||round.completedAt!=null||flight)return;
@@ -94,7 +108,7 @@ function beginPick(cell=null){
   const cells=availableHuntCells(round),selected=round.chainQueue[0]??cell??cells[randomInt(cells.length)];
   const beforeRound=project(round),at=Date.now(),shot=openHunt(round,selected,at);
   const revealMs=shot.automatic?880:1100+(shot.index%3)*90;
-  const readMs=shot.prize.kind==='cash'?1180:shot.prize.kind==='coal'?1120:1440;
+  const readMs=shot.prize.kind==='cash'?1180:1440;
   Object.assign(shot,{startAt:at,revealAt:at+revealMs,finishAt:at+revealMs+readMs,opening:shot.index===0&&at-round.startedAt<620});
   flight={...project(round).opened.at(-1),beforeRound};reset=null;revealPlayed=null;forgetAudit();persist();render();
   message(shot.automatic?'Chain · opening linked present '+shot.chainIndex+'.':'Opening your chosen present…');
@@ -135,7 +149,7 @@ const timer=setInterval(()=>{
   if(now>=flight.finishAt){
    const finished=flight;if(now-finished.finishAt>=500)audio.stop();flight=null;
    if(round.completedAt!=null){autoplay=false;queuedPick=false;nextAt=0;lastAttempt={total:totalHunt(round),picks:round.opened.length,completed:true};if(finalPlayed!==round.id){finalPlayed=round.id;if(now-finished.finishAt<500)audio.finale();}message('Hunt complete: '+money(totalHunt(round))+'. Total stays until Reset or a new round.');}
-   else{nextAt=finished.finishAt+300;message(finished.chainStopped?'Chain stopped. Your money is safe. '+round.remaining+' picks remain.':round.chainRemaining?'Chain Reaction continues…':'Choose your next present. '+round.remaining+' picks remain.');}
+   else{nextAt=finished.finishAt+300;message(round.chainRemaining?'Chain Reaction continues…':'Choose your next present. '+round.remaining+' picks remain.');}
    persist();render();
   }
  }
@@ -145,6 +159,6 @@ const timer=setInterval(()=>{
   else if(autoplay)beginPick();
  }
 },40);
-render();message(saveWarning||(round?'Hunt restored with the same presents and collected money.':'Choose a range. Its minimum is secured before the hunt begins.'));
+render();message(saveWarning||upgradeNotice||(round?'Hunt restored with the same presents and collected money.':'Choose a range. Its minimum is secured before the hunt begins.'));
 window.addEventListener('pagehide',()=>{disposed=true;clearInterval(timer);persist();view.dispose();audio.dispose();},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
