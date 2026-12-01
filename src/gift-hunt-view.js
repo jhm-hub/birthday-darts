@@ -11,6 +11,8 @@ import {giftTotalFlowArt,applyGiftTotalFlow} from './gift-total-flow.js';
 import {GIFT_INTRO_LIGHTS,giftIntroLight} from './gift-intro-motion.js';
 import {giftConfetti,pixelConfettiPath} from './gift-finale-motion.js';
 import {varietySuspenseMotion,varietyPayoffMotion} from './gift-variety-reveal-motion.js';
+import {huntBonusCue} from './gift-hunt-bonus-cues.js';
+import {huntBonusMotion} from './gift-hunt-bonus-motion.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -90,7 +92,11 @@ export function huntReward(shot){
   const detail=applied>1n?money(base)+' ×'+applied+(rate>1n?' · bonus ×'+rate:' next-cash boost'):rate>1n?money(awarded)+' ×'+rate+' bonus rate':'Added to your bonus winnings';
   return {title:'+'+money(contribution),detail,cell:money(awarded),small:applied>1n?money(base)+' ×'+applied:'',color:'#fff0b2'};
  }
- if(kind==='multiply')return {title:'×'+p.value+' bonus boost',detail:'Bonus grows · secured bank stays safe',cell:'×'+p.value,small:'bonus',color:'#dec1ff'};
+ if(kind==='multiply'){
+  const cue=huntBonusCue(shot);
+  return {title:cue.stacked?'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor:'×'+p.value+' bonus boost',
+   detail:cue.stacked?'Multipliers stacked · bank stays safe':'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor+' · bank stays safe',cell:'×'+p.value,small:cue.stacked?'stacked':'bonus',color:cue.tier===3?'#ffe3ac':'#e6c3ff'};
+ }
  if(kind==='double'){
   const charged=Number(shot.nextCashMultiplierAfter??2),stacked=Number(shot.nextCashMultiplierBefore??1)>1;
   return {title:'Next cash ×'+charged,detail:stacked?'Double stacked · next cash gets ×'+charged:'Your next cash present gets ×'+charged,cell:'×'+charged,small:'next cash',color:'#ffd1a1'};
@@ -98,7 +104,8 @@ export function huntReward(shot){
  if(kind==='chain'){
   const before=new Set(shot.chainQueueBefore??[]),targets=shot.chainQueueAfter?.filter(cell=>cell!==shot.cell&&!before.has(cell));
   const count=Math.max(0,Number(shot.chainGranted??p.granted??targets?.length??p.value??2));
-  return {title:count?'Chain reaction!':'Every pick is yours',detail:count?count+' bonus '+(count===1?'present opens':'presents open')+' for you':'All remaining picks are already yours',cell:count?'+'+count:'Ready',small:count?(count===1?'open':'opens'):'',color:'#aff2d9'};
+  const cue=huntBonusCue(shot),queued=shot.chainQueueAfter?.length??count;
+  return {title:count?(cue.stacked?'Chain extended!':'Chain reaction!'):'Every pick is yours',detail:count?'+'+count+' '+(count===1?'present':'presents')+' · '+queued+' linked next':'All remaining picks are already yours',cell:count?'+'+count:'Ready',small:count?(count===1?'open':'opens'):'',color:'#aff2d9'};
  }
  if(kind==='coal')return {title:shot.chainStopped>0?'Chain stopped':'A little coal',detail:'Collected money stays safe',cell:'Coal',small:shot.chainStopped>0?'chain ends':'',color:'#d2cddd'};
  if(kind==='row'||kind==='column'){
@@ -116,8 +123,9 @@ export function huntReward(shot){
 export function createHuntView(root,{onPick=()=>{}}={}){
  root.classList.add('vg-screen');
  root.innerHTML=`<section class="vg-stage" aria-label="Presents round" aria-hidden="true">
-  <svg class="vg-bonus-links" viewBox="0 0 420 460" aria-hidden="true"><path class="gh-chain-route"/><g class="vg-chain-links"><path/><path/></g><g class="vg-travel-glints">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(4)}</g></svg>
+  <svg class="vg-bonus-links" viewBox="0 0 420 460" aria-hidden="true"><path class="gh-chain-route"/><g class="vg-chain-links"><path/><path/><path/></g><g class="vg-travel-glints">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(4)}</g></svg>
   <div class="vg-board" aria-label="Presents"></div>
+  <svg class="gh-bonus-accent" viewBox="0 0 420 460" aria-hidden="true"><path class="gh-bonus-ring"/><g class="gh-bonus-particles">${'<path/>'.repeat(16)}</g></svg>
   <svg class="vg-intro-lights" viewBox="0 0 396 314" aria-hidden="true">${GIFT_INTRO_LIGHTS.map(([x,y],i)=>`<g opacity="0"><path d="M${x} ${y}h4v4h-4Z" fill="${i%3?'#f6cf86':'#ffb8d7'}"/><path d="M${x} ${y}h2v1h-2Z" fill="#fff3d5"/></g>`).join('')}</svg>
   <svg class="vg-finish-trail" viewBox="0 0 420 460" aria-hidden="true">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(3)}</svg>
   <svg class="vg-confetti" viewBox="0 0 420 460" aria-hidden="true">${'<path/>'.repeat(108)}</svg>
@@ -126,6 +134,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
  </section>`;
  const $=selector=>root.querySelector(selector),stage=$('.vg-stage'),board=$('.vg-board'),bar=$('.vg-bar'),finale=$('.vg-finale');
  const chainPaths=[...root.querySelectorAll('.vg-chain-links path')],travelGlints=[...root.querySelectorAll('.vg-travel-glints path')];
+ const bonusRing=$('.gh-bonus-ring'),bonusParticles=[...root.querySelectorAll('.gh-bonus-particles path')];
  const introLights=[...root.querySelectorAll('.vg-intro-lights g')],finishGlints=[...root.querySelectorAll('.vg-finish-trail path')],confetti=[...root.querySelectorAll('.vg-confetti path')];
  bar.insertAdjacentHTML('beforeend',giftTotalFlowArt());const bankArt=$('.gift-total-flow');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),buttons=new Map();
@@ -155,11 +164,18 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   const cellPoint=cell=>{const [r,c]=String(cell).split(':').map(Number);if(!Number.isInteger(r)||!Number.isInteger(c)||r<0||c<0||r>=rows||c>=cols)return null;const p=varietyBoardCell(r,c,rows,cols,layout);return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7-p.height*.24*p.sy+p.y};};
   const bonusFlight=active?huntEffectShot(flight):null;
   let bonus=varietyBonusMotion(bonusFlight,now,{rows,cols,reduced:reduced.matches,cellPoint});
+  const accent=huntBonusMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches,cellPoint});
+  if(bonus.kind==='chain')bonus={...bonus,links:accent.links,cellGlow:accent.glow};
+  root.dataset.bonusTier=String(accent.revealed?accent.cue.tier:0);root.dataset.bonusStacked=String(accent.revealed&&accent.cue.stacked);
+  stage.dataset.bonusTier=root.dataset.bonusTier;
+  bonusRing.setAttribute('d',accent.ring.path);bonusRing.setAttribute('opacity',String(accent.ring.opacity));
+  bonusRing.setAttribute('stroke',accent.cue.kind==='chain'?'#b9ffe5':accent.cue.tier===3?'#ffe9a7':'#efc9ff');
+  bonusParticles.forEach((path,i)=>{const p=accent.particles[i];path.setAttribute('d',p?`M${Math.round(p.x)} ${Math.round(p.y)}h${p.size}v${p.size}h-${p.size}Z`:'');path.setAttribute('opacity',String(p?.opacity??0));if(p)path.setAttribute('fill',p.color);});
   // Six-cell boards retain the smallest shared particles without changing the
   // original preview's supported dimensions or motion defaults.
   const glintOptions={rows:Math.min(rows,5),cols:Math.min(cols,5),reduced:reduced.matches};
   const suspense=varietySuspenseMotion(active?flight:null,now,glintOptions);
-  const payoff=varietyPayoffMotion(bonusFlight,now,glintOptions);
+  const payoff=accent.revealed&&['chain','multiply','double','boostedCash'].includes(accent.cue.kind)?{...accent,glints:[]}:varietyPayoffMotion(bonusFlight,now,glintOptions);
   stage.dataset.suspense=String(suspense.active);
   board.style.setProperty('--vg-cols',cols);board.style.setProperty('--vg-rows',rows);
   board.style.opacity=String(ending.boardOpacity);
@@ -169,7 +185,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    let button=buttons.get(cell);
    if(!button){
     button=document.createElement('button');button.type='button';button.className='vg-cell';button.dataset.cell=cell;
-    button.innerHTML=huntGiftArt(round.colorSeed??round.id,cell)+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span>'+varietyCoalArt()+'<span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
+    button.innerHTML=huntGiftArt(round.colorSeed??round.id,cell)+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span>'+varietyCoalArt()+'<span class="gh-next-cue" aria-hidden="true">NEXT</span><span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
     button.addEventListener('click',()=>onPick(cell));board.append(button);buttons.set(cell,button);
    }
    const arrival=varietyBoardCell(row,col,rows,cols,layout);
@@ -177,6 +193,8 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    button.style.setProperty('--vg-arrival-opacity',String(arrival.opacity));button.style.setProperty('--vg-spawn-opacity',String(arrival.spark));button.style.setProperty('--vg-spawn-radius',arrival.radius+'px');button.classList.toggle('vg-new',arrival.newCell);
    button.classList.toggle('vg-selected',selected);button.classList.toggle('vg-opening',selected);button.classList.toggle('vg-opened',!!shot);button.classList.toggle('vg-queued',queued);button.classList.toggle('vg-queue-next',queued&&queue[0]===cell);
    button.classList.toggle('vg-bonus-opening',selected&&!!flight.automatic);
+   button.classList.toggle('gh-next-target',queued&&queue[0]===cell&&!selected);
+   button.style.setProperty('--gh-bonus-tier',String(accent.revealed?accent.cue.tier:1));
    const chainArrival=bonus.links.find(link=>link.cell===cell);
    button.style.setProperty('--vg-chain-arrival',String(chainArrival?.arrival??0));
    button.style.setProperty('--vg-cell-glow',String(selected?Math.max(bonus.cellGlow,payoff.glow):0));
@@ -211,14 +229,14 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   const last=varietyPresentationShot((round.opened??[]).at(-1));
   const announcement=active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
   const copy=announcement?huntReward(announcement):null;
-  $('.vg-bar-label').textContent=copy?(announcement.prize.kind==='coal'&&announcement.chainStopped>0?'CHAIN STOPPED':announcement.prize.kind==='multiply'?'BONUS BOOST':announcement.prize.kind==='chain'?(announcement.automatic?'CHAIN EXTENDED':'CHAIN REACTION'):huntBonusLabel(announcement)):active&&flight.automatic?huntBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
+  $('.vg-bar-label').textContent=copy?(announcement.prize.kind==='coal'&&announcement.chainStopped>0?'CHAIN STOPPED':announcement.prize.kind==='multiply'?(huntBonusCue(announcement).tier===3?'MEGA BONUS BOOST':huntBonusCue(announcement).stacked?'BONUS STACKED':'BONUS BOOST'):announcement.prize.kind==='chain'?(announcement.automatic?'CHAIN EXTENDED':'CHAIN REACTION'):huntBonusLabel(announcement)):active&&flight.automatic?huntBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
   $('.vg-bar-title').textContent=copy?.title??(active?(flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!!round.viewer&&round.viewer.length>20;
   bar.classList.toggle('vg-long-name',longName);
   $('.vg-bar-title').style.fontSize=longName?'17px':Math.min(22,218/(Math.max(1,$('.vg-bar-title').textContent.length)*.55))+'px';
   $('.vg-bar-detail').textContent=copy?.detail??(finished?'Your total is secured.':active?(flight.automatic?'Follow the linked presents':'Let’s see what’s inside'):chainRemaining>0?'More linked presents on the way':'Bonus '+money(collection.earned)+' · choose a present');
-  if(announcement&&collection.pending)$('.vg-bar-detail').textContent=collection.kind==='cash'?'Into your bonus winnings…':'Boosting bonus winnings…';
+  if(announcement&&collection.pending&&collection.kind==='cash'&&huntBonusCue(announcement).kind!=='boostedCash')$('.vg-bar-detail').textContent='Into your bonus winnings…';
   $('.vg-bar-detail').style.fontSize=Math.min(12,218/(Math.max(1,$('.vg-bar-detail').textContent.length)*.51))+'px';
   $('.vg-picks').textContent=finished?'Round complete':remaining===0&&chainRemaining>0?'Chain running':remaining+' '+(remaining===1?'pick':'picks');
   $('.vg-total-multiplier').hidden=finished||cents(multiplier)<=1n;$('.vg-total-multiplier').textContent='Bonus ×'+String(multiplier??1);
@@ -229,6 +247,8 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   const barAnnouncement=announcement?{shot:announcement,until:announcement.finishAt+200}:null;
   const barMotion=giftBarReveal(barAnnouncement,now,{reduced:reduced.matches});
   bar.style.setProperty('--vg-title-opacity',String(copy?barMotion.opacity:1));bar.style.setProperty('--vg-detail-opacity',String(copy?barMotion.detail:1));bar.style.setProperty('--vg-title-y',(copy?barMotion.titleY:0)+'px');
+  bar.style.setProperty('--gh-bonus-glow',String(accent.barGlow));
+  bar.classList.toggle('gh-stacked',accent.revealed&&accent.cue.stacked);
   bar.style.setProperty('--vg-bank-impact',String(collection.impact));applyGiftTotalFlow(bankArt,collection);
   // Measure the stationary badge in logical stage coordinates. The same flight
   // resumes at its actual age after every snapshot, resize, or restored tab.

@@ -40,7 +40,7 @@ test('bonus multiplier waits for contact and doubles only earned cash',()=>{
  for(const [time,total,multiplier]of [[2199,11000,2],[2200,11000,2],[2919,11000,2],[2920,14000,8],[9000,14000,8]]){
   const flow=huntTotalFlow(f.round,f.shot,time);assert.equal(flow.total,total);assert.equal(flow.multiplier,multiplier);assert.equal(flow.secured,10000);
  }
- const copy=huntReward(f.shot);assert.equal(copy.title,'×4 bonus boost');assert.equal(copy.small,'bonus');assert.ok(!copy.detail.includes('whole total'));
+ const copy=huntReward(f.shot);assert.equal(copy.title,'Bonus ×2 → ×8');assert.equal(copy.small,'stacked');assert.ok(!copy.detail.includes('whole total'));
 });
 
 test('stacked Doubles show actual factors and whole payout while retaining the cash art',()=>{

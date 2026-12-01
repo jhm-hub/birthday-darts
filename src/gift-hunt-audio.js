@@ -4,11 +4,47 @@ import {
 } from './gift-variety-audio.js';
 import {varietyExpansionContactTimes} from './gift-variety-board-motion.js';
 import {giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_POP_MS,GIFT_INTRO_LAND} from './gift-intro-motion.js';
+import {huntBonusCue} from './gift-hunt-bonus-cues.js';
+
+const note=(atMs,frequency,lengthMs,gain,voice,beat,extra={})=>({atMs,frequency,lengthMs,gain,voice,beat,...extra});
+
+// Intensify the material and cadence, not the stream volume. A chain has one
+// relay and one contact per new present; a boost has room before its payout.
+function bonusScore(shot){
+ const cue=huntBonusCue(shot);
+ if(cue.kind==='chain'){
+  const extended=cue.stacked,frequencies=extended?[990,1320,1568]:[880,1175,1480];
+  return [note(cue.impactAt,extended?550:440,120,.025,'link','start',{holdMs:10}),
+   ...cue.contacts.map((atMs,index)=>note(atMs,frequencies[index],index===cue.contacts.length-1?165:100,
+    [.027,.029,.032][index],cue.tier===3&&index===cue.contacts.length-1?'jewel':'metal',
+    ['first','second','third'][index],{holdMs:8}))];
+ }
+ if(cue.kind==='multiply'&&cue.tier>1){
+  const royal=cue.tier===3;
+  return [
+   note(cue.impactAt,royal?330:660,royal?185:150,.029,'relay','impact',{endFrequency:royal?660:990,holdMs:12}),
+   note(420,royal?1175:1320,90,.024,'metal','ratchet',{holdMs:6}),
+   note(cue.collectAt,royal?1175:1568,royal?245:215,.043,'jewel','bank',{holdMs:22})
+  ];
+ }
+ if(cue.kind==='double'&&cue.stacked)return [
+  note(0,440,170,.03,'charge','charge',{endFrequency:1175}),
+  note(cue.collectAt,1568,210,.038,'jewel','latch',{holdMs:12})
+ ];
+ if(cue.kind==='boostedCash'&&cue.tier>1)return [
+  note(0,1175,100,.03,'metal','first'),
+  note(160,1320,140,.032,'metal','second'),
+  note(cue.collectAt,1568,185,.028,'jewel','bank',{holdMs:14})
+ ];
+ return null;
+}
 
 // Each reward owns one short score; actual edge contacts keep the same voices.
 export function huntRevealScore(shotOrPrize){
  const prize=shotOrPrize?.prize??shotOrPrize;
  if(!prize)return [];
+ const shot=shotOrPrize?.prize?shotOrPrize:{prize};
+ const bonus=bonusScore(shot);if(bonus)return bonus;
  const amplified=prize.kind==='cash'&&Number(prize.awardedCents)>Number(prize.baseCents)&&Number(prize.baseCents)>0;
  const soundShot=amplified?{...shotOrPrize,prize:{...prize,awardedCents:Number(prize.baseCents)*2}}:shotOrPrize;
  let score=varietyRevealScore(soundShot);
@@ -24,10 +60,6 @@ export function huntRevealScore(shotOrPrize){
    score.push({atMs:contacts.first,frequency:prize.kind==='row'?880:990,lengthMs:95,gain:.024,voice:'wood',beat:'arrival-first'});
    if(contacts.last>contacts.first)score.push({atMs:contacts.last,frequency:prize.kind==='row'?1175:1320,lengthMs:140,gain:.026,voice:'metal',beat:'arrival-last'});
   }
- }
- if(prize.kind==='chain'){
-  const count=Number(shotOrPrize?.chainGranted??prize.granted??2);
-  score=score.filter(note=>note.beat==='start'||note.beat==='first'&&count>=1||note.beat==='second'&&count>=2);
  }
  return score;
 }
