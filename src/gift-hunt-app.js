@@ -5,27 +5,35 @@ import {
 import {createHuntView} from './gift-hunt-view.js';
 import {createHuntAudio} from './gift-hunt-audio.js';
 import {randomInt,randomUUID} from './random.js';
+import {normalizeHuntTheme} from './gift-hunt-holiday-art.js';
+import {createHolidayControls} from './gift-hunt-holiday-ui.js';
 
 // This comparison prototype never writes to the live games or the v4 preview.
-const PREFS='faith-presents-hunt-preferences-v1',SESSION='faith-presents-hunt-round-v1';
+const holidayMode=document.body.dataset.holidayDemo==='true';
+const PREFS=holidayMode?'faith-presents-holiday-hunt-preferences-v1':'faith-presents-hunt-preferences-v1';
+const SESSION=holidayMode?'faith-presents-holiday-hunt-round-v1':'faith-presents-hunt-round-v1';
+const LEGACY_BACKUP=holidayMode?'faith-presents-holiday-hunt-v1-backup-v1':'faith-presents-hunt-v1-backup-v1';
 const $=selector=>document.querySelector(selector);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:cents%100?2:0}).format(cents/100);
 let prefs={rangeId:'range1',viewer:'',volume:35,background:'dark'};
 let round=null,flight=null,reset=null,replayBasis=null,palette='',lastAttempt=null;
 let autoplay=false,queuedPick=false,nextAt=0,revealPlayed=null,finalPlayed=null,disposed=false,saveWarning='',upgradeNotice='';
+let savedSessionExists=false;
 try{const stored=JSON.parse(localStorage.getItem(PREFS));if(stored&&typeof stored==='object')prefs={...prefs,...stored};}catch{}
+prefs.themeId=holidayMode?normalizeHuntTheme(new URLSearchParams(location.search).get('theme')??prefs.themeId??'ornaments'):'candy';
 if(!HUNT_RANGES.some(range=>range.id===prefs.rangeId))prefs.rangeId='range1';
 prefs.viewer=typeof prefs.viewer==='string'?prefs.viewer.slice(0,32):'';
 prefs.volume=Math.max(0,Math.min(100,Number(prefs.volume)||0));
 try{
  const savedText=sessionStorage.getItem(SESSION),saved=JSON.parse(savedText);
+ savedSessionExists=savedText!==null;
  if(saved){
   if(saved.round)validateHuntRound(saved.round);
   if(saved.replayBasis)validateHuntRound(saved.replayBasis);
   const upgradingRound=saved.round?.version===1,upgrading=upgradingRound||saved.replayBasis?.version===1;
   // Preserve the exact old session before the one-time rules upgrade. Keeping
   // the same live key lets Faith refresh her existing link without losing it.
-  if(upgrading)try{if(!sessionStorage.getItem('faith-presents-hunt-v1-backup-v1'))sessionStorage.setItem('faith-presents-hunt-v1-backup-v1',savedText);}catch{saveWarning='The saved hunt is restored, but this browser could not archive its old version. Keep this tab open.';}
+  if(upgrading)try{if(!sessionStorage.getItem(LEGACY_BACKUP))sessionStorage.setItem(LEGACY_BACKUP,savedText);}catch{saveWarning='The saved hunt is restored, but this browser could not archive its old version. Keep this tab open.';}
   round=saved.round?upgradeHuntRound(saved.round):null;replayBasis=saved.replayBasis?upgradeHuntRound(saved.replayBasis):null;
   palette=typeof saved.palette==='string'?saved.palette:randomUUID();
   lastAttempt=saved.lastAttempt??null;flight=upgradingRound?null:saved.flight??null;
@@ -75,7 +83,7 @@ function prizeText(prize,shot){
  return label+(prize.chargeCashoutCents?' · Double paid '+money(prize.chargeCashoutCents):'');
 }
 function render(){
- view.update({round:project(round),flight,reset});
+ view.update({round:project(round),flight,reset,themeId:prefs.themeId});
  for(const button of ranges.children)button.setAttribute('aria-pressed',String(button.dataset.range===prefs.rangeId));
  $('#hunt-auto').textContent=autoplay?'Pause autoplay':'Watch a round';$('#hunt-auto').setAttribute('aria-pressed',String(autoplay));
  const history=$('#hunt-history');history.replaceChildren();
@@ -138,8 +146,11 @@ $('#hunt-auto').addEventListener('click',()=>{
 });
 $('#hunt-volume').addEventListener('input',event=>{prefs.volume=Number(event.target.value);audio.unlock();audio.setVolume(prefs.volume);$('#hunt-volume-value').textContent=prefs.volume+'%';persist();});
 $('#hunt-viewer').addEventListener('input',()=>{prefs.viewer=$('#hunt-viewer').value;persist();});
-function setBackground(){const choice=['dark','light','stream'].includes(prefs.background)?prefs.background:'dark';document.body.dataset.previewBackground=choice;$('.vg-preview').dataset.background=choice;$('#hunt-background').value=choice;}
+function setBackground(){const choice=['dark','light','stream',...(holidayMode?['checker']:[])].includes(prefs.background)?prefs.background:'dark';document.body.dataset.previewBackground=choice;$('.vg-preview').dataset.background=choice;$('#hunt-background').value=choice;}
 $('#hunt-background').addEventListener('change',event=>{prefs.background=event.target.value;setBackground();persist();});setBackground();
+if(holidayMode)createHolidayControls({themeId:prefs.themeId,onChange:themeId=>{
+ prefs.themeId=themeId;persist();render();
+}});
 const timer=setInterval(()=>{
  if(disposed)return;const now=Date.now();if(reset&&now-reset.at>=650){reset=null;render();}
  if(round&&round.completedAt==null&&now-round.startedAt<620)audio.intro(round,{elapsedMs:now-round.startedAt});
@@ -159,6 +170,9 @@ const timer=setInterval(()=>{
   else if(autoplay)beginPick();
  }
 },40);
-render();message(saveWarning||upgradeNotice||(round?'Hunt restored with the same presents and collected money.':'Choose a range. Its minimum is secured before the hunt begins.'));
+// The holiday gallery opens with a playable board on a first visit. Reloads,
+// including a deliberately cleared board, retain their exact saved state.
+if(holidayMode&&!savedSessionExists&&!round&&!saveWarning)useRound(startHuntRound({rangeId:prefs.rangeId,viewer:prefs.viewer}));
+render();message(saveWarning||upgradeNotice||(round?(holidayMode?'Choose any surprise. Switch themes to compare the same board.':'Hunt restored with the same presents and collected money.'):'Choose a range. Its minimum is secured before the hunt begins.'));
 window.addEventListener('pagehide',()=>{disposed=true;clearInterval(timer);persist();view.dispose();audio.dispose();},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

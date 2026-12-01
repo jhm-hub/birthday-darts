@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#201422">
+ <title>Faith’s Holiday Surprise · Playable demos</title>
+ <link rel="stylesheet" href="./gift-hunt.css">
+ <link rel="stylesheet" href="./gift-hunt-holiday.css">
+ <link rel="stylesheet" href="./gift-holiday-demo.css">
+ <script type="module" src="./gift-hunt-app.js"></script>
+</head>
+<body class="vg-page gh-page holiday-demo" data-holiday-demo="true">
+ <main class="vg-shell">
+  <header class="vg-page-head"><div><p class="vg-eyebrow">A LITTLE CHRISTMAS MAGIC FOR FAITH</p><h1>Holiday Surprise <span>· Playable demos</span></h1><p>Six festive looks. Your favourite bonus hunt. Every surprise is a win.</p></div><a class="vg-back" href="./gifts-hunt.html?v=cascade-mix-v4">Original prototype <span aria-hidden="true">↗</span></a></header>
+  <div class="vg-layout">
+   <div class="holiday-gallery">
+    <div class="holiday-theme-head"><h2>Pick a Christmas look</h2><span>Change the art, keep the same round</span></div>
+    <div id="holiday-themes" class="holiday-themes" role="group" aria-label="Holiday theme"></div>
+    <div class="holiday-compare"><button id="holiday-original" type="button" class="vg-text-button">Compare original presents</button><p>Switch any time. Your picks and prizes stay put.</p></div>
+   <section class="vg-preview-panel" aria-label="Round preview">
+    <div class="vg-preview-head"><span class="vg-kicker"><i aria-hidden="true"></i> <span id="holiday-name">Ornament Wishes</span></span><div class="vg-backdrop-control"><label for="hunt-background">Backdrop</label><select id="hunt-background"><option value="dark">Dark</option><option value="light">Light</option><option value="stream">Stream colours</option><option value="checker">Transparency</option></select></div></div>
+    <div class="vg-preview" data-background="dark"><div id="hunt-view" class="vg-screen" aria-label="Presents game preview"></div><div class="vg-empty" aria-hidden="true"><span class="vg-empty-spark">✦</span><strong>A little magic awaits.</strong><span>Start a new round to fill the present pile.</span></div></div>
+    <div class="vg-preview-caption"><span id="holiday-description">Festive surprises, one pick at a time.</span></div>
+   </section>
+    <div class="holiday-share"><button id="holiday-copy" type="button" class="vg-secondary">Copy this theme’s demo link</button><output id="holiday-copy-status" aria-live="polite"></output></div>
+   </div>
+   <aside class="vg-controls" aria-label="Private round controls">
+    <div class="vg-controls-heading"><p class="vg-eyebrow">LET’S TRY IT</p><h2>Which surprise first?</h2><p>Pick an object in the preview, or watch a round play out. Choose a range below to begin a fresh hunt.</p></div>
+    <label class="vg-field-label" for="hunt-viewer">Playing for <span>optional</span></label><input id="hunt-viewer" maxlength="32" placeholder="Viewer’s name" autocomplete="off">
+    <div class="vg-range-heading"><span class="vg-field-label">Choose a round</span><span id="hunt-range-note">Round range</span></div><div id="hunt-ranges" class="vg-ranges" role="group" aria-label="Round range"></div>
+    <button id="hunt-start" type="button" class="vg-primary">New hunt <span aria-hidden="true">✦</span></button>
+    <div class="vg-play-actions"><button id="hunt-open" type="button" class="vg-secondary">Open a surprise</button><button id="hunt-auto" type="button" class="vg-secondary">Watch a round</button></div>
+    <div class="vg-reset-line"><p id="hunt-status" role="status" aria-live="polite">Choose a round to begin.</p><button id="hunt-reset" type="button" class="vg-text-button">Reset</button></div>
+    <section class="gc-comparison" aria-labelledby="hunt-comparison-heading">
+     <h3 id="hunt-comparison-heading">Try another path</h3>
+     <p id="hunt-comparison-note">Replay the same board with different picks.</p>
+     <div class="gc-comparison-actions"><button id="hunt-replay" type="button" class="vg-secondary">Replay this board</button><button id="hunt-reveal" type="button" class="vg-secondary" hidden>See unopened gifts</button></div>
+     <div id="hunt-unopened" class="gc-unopened" aria-live="polite" hidden></div>
+    </section>
+    <div class="vg-volume"><label for="hunt-volume">Sound <span>Preview volume</span></label><div><span aria-hidden="true">♪</span><input id="hunt-volume" type="range" min="0" max="100" value="35" aria-label="Preview volume"><output id="hunt-volume-value" for="hunt-volume">35%</output></div></div>
+    <details class="vg-bonus-guide"><summary>How the hunt works <span aria-hidden="true">+</span></summary><dl><div><dt>Secured money + bonus winnings</dt><dd>The range minimum is yours at the start. Multipliers boost bonus cash only. The total stays within your selected range, and collected money never goes down.</dd></div><div><dt>Five real picks</dt><dd>Choose any present. Gifts awarding extra picks extend your hunt. The same board stays in place; row and column gifts can add a sixth edge.</dd></div><div><dt>Follow the Chain</dt><dd>Linked presents open automatically, without using your manual picks. Another Chain adds more links. Every earned link gets its opening.</dd></div><div><dt>Every gift helps</dt><dd>Cash, multipliers, extra picks and Chain Reactions keep the hunt moving. Double charges the next cash gift, and Doubles can stack. A bonus with nothing left to improve pays cash instead.</dd></div></dl></details>
+   </aside>
+  </div>
+  <section class="vg-history-panel" aria-labelledby="hunt-history-heading"><div class="vg-history-heading"><h2 id="hunt-history-heading">Your holiday haul</h2><p>Your current round, one surprise at a time.</p></div><ol id="hunt-history" class="vg-history"><li class="vg-history-empty">Your first present starts the story.</li></ol></section>
+  <footer class="vg-footer">Made for Faith. A little holiday magic, one surprise at a time.</footer>
+ </main>
+</body>
+</html>

@@ -1,0 +1,63 @@
+/* Holiday skins are presentation-only. Keep the original Candy overlay exact,
+   with no backdrop, frame, or decoration outside the existing compact stage. */
+.vg-stage:where([data-theme]:not([data-theme="candy"])){
+ --holiday-panel-a:#422631;--holiday-panel-b:#271c29;--holiday-line:#efb9c5;
+ --holiday-ink:#fff4ef;--holiday-muted:#efd5d8;--holiday-total:#fff0b7;
+ --holiday-accent:#ffbdd2;--holiday-safe:#c6f7df;--holiday-outline:#35212d;
+}
+.vg-stage[data-theme="peppermint"]{--holiday-panel-a:#4b2330;--holiday-panel-b:#2d202a;--holiday-line:#f9bbc1;--holiday-accent:#ffd1db;--holiday-safe:#c7f7dc}
+.vg-stage[data-theme="royale"]{--holiday-panel-a:#38233f;--holiday-panel-b:#251b2f;--holiday-line:#edcf91;--holiday-accent:#f5dba7;--holiday-muted:#efdfd4;--holiday-safe:#d6eed6}
+.vg-stage[data-theme="snowqueen"]{--holiday-panel-a:#233a50;--holiday-panel-b:#20263d;--holiday-line:#afddf0;--holiday-accent:#cff4ff;--holiday-muted:#d7e8f4;--holiday-total:#fff2c7;--holiday-outline:#172739;--holiday-safe:#c2f6ea}
+.vg-stage[data-theme="ornaments"]{--holiday-panel-a:#41253a;--holiday-panel-b:#242534;--holiday-line:#f0c18f;--holiday-accent:#ffe2b9;--holiday-safe:#bcf6df}
+.vg-stage[data-theme="stockings"]{--holiday-panel-a:#42282f;--holiday-panel-b:#26352f;--holiday-line:#ecc9a8;--holiday-accent:#ffd1d3;--holiday-muted:#eee2d4;--holiday-safe:#c7f8df}
+.vg-stage[data-theme="globes"]{--holiday-panel-a:#27364a;--holiday-panel-b:#29253e;--holiday-line:#c2dce9;--holiday-accent:#e1efff;--holiday-muted:#e0e1f4;--holiday-outline:#1a2639;--holiday-safe:#c8f3ee}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bar{
+ border:1px solid color-mix(in srgb,var(--holiday-line) 63%,transparent);
+ background:linear-gradient(115deg,color-mix(in srgb,var(--holiday-panel-a) 96%,transparent),color-mix(in srgb,var(--holiday-panel-b) 97%,transparent));
+ text-shadow:0 1px var(--holiday-outline);
+}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bar::before{background:linear-gradient(90deg,transparent,var(--holiday-line),transparent);opacity:.45}
+.vg-stage[data-theme]:not([data-theme="candy"]) :is(.vg-bar-label,.vg-bank small){color:var(--holiday-muted)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bar-title{color:var(--holiday-ink)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-announcing .vg-bar-title{color:var(--vg-reward,var(--holiday-accent))}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bar-detail{color:var(--holiday-muted)}
+.vg-stage[data-theme]:not([data-theme="candy"]) :is(.vg-picks,.gh-secured){color:var(--holiday-safe)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bank strong{color:var(--holiday-total)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-bank{border-left-color:color-mix(in srgb,var(--holiday-line) 23%,transparent)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-finale>strong{color:var(--holiday-accent);text-shadow:0 3px var(--holiday-panel-a),0 5px var(--holiday-outline),2px 0 var(--holiday-outline),-2px 0 var(--holiday-outline),0 -2px var(--holiday-outline)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-finale>p{color:var(--holiday-ink)}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-final-bow{height:54px;margin-bottom:10px;filter:drop-shadow(0 2px 0 var(--holiday-outline))}
+.vg-stage[data-theme]:not([data-theme="candy"]) .vg-final-bow svg{width:54px}
+/* The finale crest is a sealed gift, outside the per-cell bow-frame rules. */
+.vg-stage[data-theme]:not([data-theme="candy"])[data-holiday-object="gift"] .vg-final-bow :is(.candy-bow-frame,.parcel-inside){display:none}
+.vg-stage[data-theme]:not([data-theme="candy"])[data-holiday-object="gift"] .vg-final-bow .candy-bow-frame[data-bow-frame="0"]{display:inline}
+
+/* Transform only existing sprite groups. Variables come from the saved shot's
+   absolute clock; switching skins or restoring a tab cannot replay an effect. */
+.vg-stage[data-holiday-object]:not([data-holiday-object="gift"]) .vg-cell>svg{transform:translateY(var(--holiday-body-y,0px)) rotate(var(--shake,0deg))}
+.vg-stage[data-theme="ornaments"] :is(.holiday-upper,.holiday-lower){transform-box:view-box;transform-origin:28px 35px;opacity:var(--holiday-halves-opacity,1)}
+.vg-stage[data-theme="ornaments"] .holiday-upper{transform:translateY(var(--holiday-upper-y,0px)) rotate(var(--holiday-upper-turn,0deg))}
+.vg-stage[data-theme="ornaments"] .holiday-lower{transform:translateY(var(--holiday-lower-y,0px)) rotate(var(--holiday-lower-turn,0deg))}
+.vg-stage[data-theme="ornaments"] .holiday-seam{opacity:var(--holiday-seam-opacity,1)}
+.vg-stage[data-theme="ornaments"] .holiday-glint{opacity:var(--holiday-glint-opacity,0)}
+.vg-stage[data-theme="stockings"] .holiday-body{transform-box:view-box;transform-origin:28px 50px;transform:scale(var(--holiday-body-sx,1),var(--holiday-body-sy,1))}
+.vg-stage[data-theme="stockings"] .holiday-cuff{transform-box:view-box;transform-origin:28px 14px;transform:translateY(var(--holiday-cuff-y,0px)) scale(var(--holiday-cuff-sx,1),var(--holiday-cuff-sy,1));opacity:var(--holiday-cuff-opacity,1)}
+.vg-stage[data-theme="stockings"] .holiday-surprise{transform-box:view-box;transform-origin:28px 26px;transform:translateY(var(--holiday-surprise-y,0px)) scale(var(--holiday-surprise-scale,1));opacity:var(--holiday-surprise-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-glass{opacity:var(--holiday-glass-opacity,1)}
+.vg-stage[data-theme="globes"] .holiday-miniature{opacity:var(--holiday-miniature-opacity,1)}
+.vg-stage[data-theme="globes"] .holiday-base{opacity:var(--holiday-base-opacity,1)}
+.vg-stage[data-theme="globes"] .holiday-snow{transform:translate(var(--snow-x,0px),var(--snow-y,0px));opacity:var(--snow-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="0"]{--snow-x:var(--holiday-snow-0-x,0px);--snow-y:var(--holiday-snow-0-y,0px);--snow-opacity:var(--holiday-snow-0-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="1"]{--snow-x:var(--holiday-snow-1-x,0px);--snow-y:var(--holiday-snow-1-y,0px);--snow-opacity:var(--holiday-snow-1-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="2"]{--snow-x:var(--holiday-snow-2-x,0px);--snow-y:var(--holiday-snow-2-y,0px);--snow-opacity:var(--holiday-snow-2-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="3"]{--snow-x:var(--holiday-snow-3-x,0px);--snow-y:var(--holiday-snow-3-y,0px);--snow-opacity:var(--holiday-snow-3-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="4"]{--snow-x:var(--holiday-snow-4-x,0px);--snow-y:var(--holiday-snow-4-y,0px);--snow-opacity:var(--holiday-snow-4-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="5"]{--snow-x:var(--holiday-snow-5-x,0px);--snow-y:var(--holiday-snow-5-y,0px);--snow-opacity:var(--holiday-snow-5-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="6"]{--snow-x:var(--holiday-snow-6-x,0px);--snow-y:var(--holiday-snow-6-y,0px);--snow-opacity:var(--holiday-snow-6-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="7"]{--snow-x:var(--holiday-snow-7-x,0px);--snow-y:var(--holiday-snow-7-y,0px);--snow-opacity:var(--holiday-snow-7-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="8"]{--snow-x:var(--holiday-snow-8-x,0px);--snow-y:var(--holiday-snow-8-y,0px);--snow-opacity:var(--holiday-snow-8-opacity,0)}
+.vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="9"]{--snow-x:var(--holiday-snow-9-x,0px);--snow-y:var(--holiday-snow-9-y,0px);--snow-opacity:var(--holiday-snow-9-opacity,0)}
+@media(prefers-reduced-motion:reduce){
+ .vg-stage[data-theme]:not([data-theme="candy"]) :is(.holiday-glint,.holiday-surprise,.holiday-snow){display:none}
+ .vg-stage[data-holiday-object]:not([data-holiday-object="gift"]) .vg-cell>svg{transform:none}
+}

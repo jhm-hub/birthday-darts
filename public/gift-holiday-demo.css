@@ -1,0 +1,41 @@
+/* Private demo controls, kept outside the transparent 420 × 460 game. */
+.holiday-demo{--vg-pink:#ffc1d7;--vg-line:#f5b3ca2b;background:#1b141d;background-image:radial-gradient(ellipse at 9% 0,#7f314034,transparent 52%)}
+.holiday-demo .vg-shell{max-width:1230px;padding-top:30px}
+.holiday-demo .vg-page-head{margin-bottom:22px}
+.holiday-demo .vg-page-head h1 span{font-size:23px}
+.holiday-demo .vg-layout{grid-template-columns:minmax(0,1.4fr) minmax(320px,.86fr);gap:30px}
+.holiday-gallery{min-width:0}
+.holiday-theme-head{display:flex;align-items:baseline;justify-content:space-between;gap:15px;margin:0 0 10px}
+.holiday-theme-head h2{font-size:15px;font-weight:900;margin:0}
+.holiday-theme-head>span{font-size:10px;color:var(--vg-muted)}
+.holiday-themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.holiday-theme{display:flex;align-items:center;gap:9px;min-height:83px;padding:8px 9px;border:1px solid #bd819a36;border-radius:10px;background:#271c29;color:#f8e6ee;text-align:left;position:relative}
+.holiday-theme-art{display:block;flex:0 0 45px;height:58px;filter:drop-shadow(0 2px 0 #11091455)}
+.holiday-theme-art svg{width:100%;height:100%;image-rendering:pixelated}
+.holiday-theme-art :is(.candy-bow-frame,.parcel-inside){display:none}
+.holiday-theme-art .candy-bow-frame[data-bow-frame="0"]{display:inline}
+.holiday-theme small{display:block;font-size:8px;font-weight:900;letter-spacing:1px;color:#bf98ae;margin-bottom:3px}
+.holiday-theme strong{display:block;font-size:11px;line-height:1.25;font-weight:900}
+.holiday-theme[aria-pressed=true]{border-color:#ffc5dd;background:linear-gradient(120deg,#553143,#312231);box-shadow:inset 0 0 0 1px #ffc5dd35}
+.holiday-theme[aria-pressed=true] small{color:#ffd8a6}
+.holiday-theme[aria-pressed=true]::after{content:'';position:absolute;right:7px;top:7px;width:4px;height:4px;background:#ffe1af;box-shadow:0 0 6px #ffe1af77}
+.holiday-compare{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
+.holiday-compare .vg-text-button{font-size:10px!important;margin:0;padding:0;min-height:28px;color:#c2a9ba}
+.holiday-compare .vg-text-button[aria-pressed=true]{color:#ffe4b9;text-decoration:underline;text-underline-offset:4px}
+.holiday-compare p{font-size:10px;color:#9d859a;margin:0;text-align:right}
+.holiday-demo .vg-preview-head{height:auto;min-height:56px;padding:12px 18px;gap:12px}
+.holiday-demo .vg-kicker{font-size:11px;letter-spacing:.03em}
+.holiday-demo .vg-preview{min-height:480px;padding:8px 16px}
+.holiday-demo .vg-preview-caption{font-size:10px;line-height:1.55;color:#c9b1c1;min-height:48px;padding:12px 17px}
+.holiday-share{display:flex;align-items:center;gap:12px;margin-top:12px;min-height:35px}
+.holiday-share .vg-secondary{font-size:10px!important;min-height:34px;padding:7px 12px}
+.holiday-share output{font-size:10px;color:#badfcb}
+.holiday-demo .vg-controls{border:1px solid var(--vg-line);border-radius:15px;background:#241a2780;padding:22px 21px}
+.holiday-demo .vg-controls-heading{margin-bottom:18px}
+.holiday-demo .vg-controls h2{font-size:23px}
+.holiday-demo .vg-controls-heading>p:last-child{line-height:1.55;font-size:11px}
+.holiday-demo .vg-range-heading{margin-top:17px}
+.holiday-demo .vg-history-panel{margin-top:22px}
+.holiday-demo .vg-preview[data-background=checker]{background-color:#c6bbc4;background-image:conic-gradient(#eee5eb 25%,transparent 0 50%,#eee5eb 0 75%,transparent 0);background-size:24px 24px}
+@media(max-width:1000px){.holiday-theme{flex-direction:column;align-items:flex-start;gap:4px;min-height:108px}.holiday-theme-art{height:48px;flex-basis:auto;width:43px}.holiday-theme strong{font-size:11px}.holiday-demo .vg-layout{gap:22px;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr)}.holiday-demo .vg-controls{padding:19px 16px}.holiday-demo .vg-preview{min-height:410px;padding:6px}.holiday-theme-head>span{display:none}}
+@media(max-width:720px){.holiday-demo .vg-layout{grid-template-columns:1fr;gap:22px}.holiday-demo .vg-page-head h1 span{font-size:20px}.holiday-demo .vg-page-head .vg-back{white-space:normal;max-width:92px;line-height:1.4}.holiday-demo .vg-preview{min-height:0;padding:5px}.holiday-demo .vg-controls{padding:20px}.holiday-theme{min-height:112px;padding:8px}.holiday-theme-art{height:51px;width:45px}.holiday-theme-head h2{font-size:14px}.holiday-compare p{font-size:9px;max-width:180px}.holiday-demo .vg-preview-head{padding:12px}.holiday-demo .vg-preview-caption{min-height:54px}.holiday-share{flex-wrap:wrap}.holiday-share output{line-height:1.5}}
