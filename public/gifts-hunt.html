@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#201422">
+ <title>Presents · Bonus Hunt</title>
+ <link rel="stylesheet" href="./gift-hunt.css">
+ <script type="module" src="./gift-hunt-app.js"></script>
+</head>
+<body class="vg-page gh-page">
+ <main class="vg-shell">
+  <header class="vg-page-head"><div><p class="vg-eyebrow">FAITH’S PRESENTS</p><h1>Presents <span>· Bonus Hunt</span></h1><p>Money secured. Five picks. How far can your bonuses go?</p></div><a class="vg-back" href="./gifts-choices.html?v=five-by-five-v4">Compare previous game <span aria-hidden="true">↗</span></a></header>
+  <div class="vg-layout">
+   <section class="vg-preview-panel" aria-label="Round preview">
+    <div class="vg-preview-head"><span class="vg-kicker"><i aria-hidden="true"></i> THE PRESENT PILE</span><div class="vg-backdrop-control"><label for="hunt-background">Backdrop</label><select id="hunt-background"><option value="dark">Dark</option><option value="light">Light</option><option value="stream">Stream</option></select></div></div>
+    <div class="vg-preview" data-background="dark"><div id="hunt-view" class="vg-screen" aria-label="Presents game preview"></div><div class="vg-empty" aria-hidden="true"><span class="vg-empty-spark">✦</span><strong>A little magic awaits.</strong><span>Start a new round to fill the present pile.</span></div></div>
+    <div class="vg-preview-caption"><span>Your next surprise is yours to choose.</span><span class="vg-size-note">Compact stream preview</span></div>
+   </section>
+   <aside class="vg-controls" aria-label="Private round controls">
+    <div class="vg-controls-heading"><p class="vg-eyebrow">YOUR PLAYGROUND</p><h2>Which present first?</h2><p>Choose a range to secure its minimum, then hunt for bonus winnings.</p></div>
+    <label class="vg-field-label" for="hunt-viewer">Playing for <span>optional</span></label><input id="hunt-viewer" maxlength="32" placeholder="Viewer’s name" autocomplete="off">
+    <div class="vg-range-heading"><span class="vg-field-label">Choose a round</span><span id="hunt-range-note">Round range</span></div><div id="hunt-ranges" class="vg-ranges" role="group" aria-label="Round range"></div>
+    <button id="hunt-start" type="button" class="vg-primary">New hunt <span aria-hidden="true">✦</span></button>
+    <div class="vg-play-actions"><button id="hunt-open" type="button" class="vg-secondary">Open a present</button><button id="hunt-auto" type="button" class="vg-secondary">Watch a round</button></div>
+    <div class="vg-reset-line"><p id="hunt-status" role="status" aria-live="polite">Choose a round to begin.</p><button id="hunt-reset" type="button" class="vg-text-button">Reset</button></div>
+    <section class="gc-comparison" aria-labelledby="hunt-comparison-heading">
+     <h3 id="hunt-comparison-heading">Try another path</h3>
+     <p id="hunt-comparison-note">Replay the same board with different picks.</p>
+     <div class="gc-comparison-actions"><button id="hunt-replay" type="button" class="vg-secondary">Replay this board</button><button id="hunt-reveal" type="button" class="vg-secondary" hidden>See unopened gifts</button></div>
+     <div id="hunt-unopened" class="gc-unopened" aria-live="polite" hidden></div>
+    </section>
+    <div class="vg-volume"><label for="hunt-volume">Sound <span>Preview volume</span></label><div><span aria-hidden="true">♪</span><input id="hunt-volume" type="range" min="0" max="100" value="35" aria-label="Preview volume"><output id="hunt-volume-value" for="hunt-volume">35%</output></div></div>
+    <details class="vg-bonus-guide"><summary>How the hunt works <span aria-hidden="true">+</span></summary><dl><div><dt>Secured money + bonus winnings</dt><dd>The range minimum is yours at the start. Multipliers boost bonus cash only. The total stays within your selected range.</dd></div><div><dt>Five real picks</dt><dd>Choose any present. Only gifts awarding extra picks extend your hunt. The same board stays in place; row and column gifts can add a sixth edge.</dd></div><div><dt>Follow the Chain</dt><dd>Linked presents open automatically, without using your manual picks. Another Chain adds more links. Coal stops the current chain, keeping your money and manual picks safe.</dd></div><div><dt>Build a bonus</dt><dd>Double charges the next cash gift; more Doubles can stack. Bonus multipliers boost collected and future bonus cash. Some hunts end quietly. Others can cascade.</dd></div></dl></details>
+   </aside>
+  </div>
+  <section class="vg-history-panel" aria-labelledby="hunt-history-heading"><div class="vg-history-heading"><h2 id="hunt-history-heading">The unwrapping</h2><p>Your current round, one surprise at a time.</p></div><ol id="hunt-history" class="vg-history"><li class="vg-history-empty">Your first present starts the story.</li></ol></section>
+  <footer class="vg-footer">Made for Faith. A little magic, one present at a time.</footer>
+ </main>
+</body>
+</html>

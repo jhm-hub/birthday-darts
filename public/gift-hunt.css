@@ -1,0 +1,22 @@
+@import url('./gift-variety.css');
+
+/* Hunt-only private controls. The compact stream stage keeps its own layout. */
+.gc-comparison{border-top:1px solid var(--vg-line);padding:15px 0 16px}
+.gc-comparison h3{margin:0;color:#ead2e3;font-size:12px;font-weight:800}
+.gc-comparison>p{margin:4px 0 11px;color:var(--vg-muted);font-size:11px;line-height:1.5}
+.gc-comparison-actions{display:flex;flex-wrap:wrap;gap:8px}
+.gc-comparison-actions .vg-secondary{flex:1 1 135px;min-height:37px;padding:8px 10px;font-size:11px!important}
+.gc-unopened{margin-top:12px;font-size:11px;line-height:1.65;color:#d9c5d5;overflow-wrap:anywhere}
+.gc-unopened:empty{display:none}
+.gc-unopened ul{margin:0;padding-left:18px}
+.gc-unopened strong{color:#fff0bd}
+
+/* Give the larger board more artwork inside its unchanged cell hitboxes. */
+.vg-stage .vg-cell{padding:1px 3px 6px}
+
+
+.gh-chain-route{fill:none;stroke:#aff2d9;stroke-width:2;stroke-linecap:square;stroke-dasharray:3 5;vector-effect:non-scaling-stroke}
+.gh-chain-route.gh-extinguished{stroke:#a7a0b5}
+.gh-secured{display:block;max-width:112px;color:#c7eddb;font-size:9px;line-height:12px;font-weight:800;white-space:nowrap}
+.vg-stage .vg-meta{gap:6px;font-size:11px}
+.vg-stage .vg-double-pending{font-size:10px}
