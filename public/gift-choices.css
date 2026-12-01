@@ -14,7 +14,8 @@
 /* Give the larger board more artwork inside its unchanged cell hitboxes. */
 .vg-stage .vg-cell{padding:1px 3px 6px}
 
-/* The reserved final gift stays in its original cell and keeps the normal size. */
+/* The final gift keeps its cell and size, lifted slightly above its label. */
+.vg-cell.gc-final-gift>svg{top:-6px}
 .gc-final-gift-label{position:absolute;z-index:6;left:2px;right:2px;bottom:0;text-align:center;pointer-events:none;color:#ffe6a6;font-size:11px;line-height:1.1;font-weight:1000;letter-spacing:.2px;white-space:nowrap;text-shadow:0 2px #251329,1px 0 #251329,-1px 0 #251329,0 -1px #251329}
 .gc-final-gift-label[hidden]{display:none}
 .vg-cell.gc-final-gift:not(.vg-opened)>svg{filter:drop-shadow(0 2px 0 #160d2440) drop-shadow(0 0 3px #f4cd7848)}
