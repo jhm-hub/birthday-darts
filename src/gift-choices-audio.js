@@ -2,45 +2,31 @@ import {
  VARIETY_MASTER_GAIN,varietyRevealScore,varietyIntroScore,varietyResetScore,varietyFinaleScore,
  scheduleVarietyScore,scheduleVarietyUnwrap,
 } from './gift-variety-audio.js';
-import {VARIETY_BONUS_BEATS} from './gift-variety-bonus-timing.js';
-import {giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_MS,GIFT_INTRO_POP_MS,GIFT_INTRO_LAND} from './gift-intro-motion.js';
-import {CHOICES_DEAL_MS,CHOICES_DEAL_ENTER_MS} from './gift-choices-view.js';
+import {varietyExpansionContactTimes} from './gift-variety-board-motion.js';
 
-const GROWTH_KINDS=new Set(['row','column','extra']);
-const dimension=value=>Number.isInteger(value)&&value>=1&&value<=5?value:null;
-
-// The old pile remains on screen for the entire reveal. Its reward can announce
-// growth, but no arriving-box or remote-chain-target sounds belong to that pile.
+// Use real same-board arrival and Chain contacts. Capacity/Encore growth has
+// its own later clock, after the selected prize has reached the running total.
 export function choicesRevealScore(shotOrPrize){
  const prize=shotOrPrize?.prize??shotOrPrize;
  if(!prize)return [];
- const score=varietyRevealScore(shotOrPrize);
- if(GROWTH_KINDS.has(prize.kind))return score.filter(n=>n.beat==='reveal');
- if(prize.kind==='chain')return [
-  {...score[0],beat:'source'},
-  {...score[1],atMs:VARIETY_BONUS_BEATS.chain.burstEcho,lengthMs:110,gain:.026,holdMs:6,beat:'confirm'}
- ];
+ let score=varietyRevealScore(shotOrPrize);
+ if(Number.isFinite(shotOrPrize?.encoreAt))score=score.filter(note=>!note.beat.startsWith('arrival-'));
+ if(prize.kind==='chain'){
+  const count=Number(prize.granted??shotOrPrize?.chainGranted??2);
+  score=score.filter(note=>note.beat==='start'||note.beat==='first'&&count>=1||note.beat==='second'&&count>=2);
+ }
  return score;
 }
 
-// Tiny contacts accompany an actually enlarged fresh pile. Ordinary replacement
-// piles (including automatic Chain children) stay quiet. The contacts use the
-// exact welcome-wave compression shown by choicesPilePresentation.
-export function choicesDealScore(deal){
- const flight=deal?.previousFlight;
- if(!flight||!GROWTH_KINDS.has(flight.prize?.kind))return [];
- const old=flight.beforeRound??deal.previousRound;
- const fromRows=dimension(flight.rowsBefore??old?.rows),fromCols=dimension(flight.colsBefore??old?.cols);
- const rows=dimension(flight.rowsAfter),cols=dimension(flight.colsAfter);
- if(!fromRows||!fromCols||!rows||!cols||rows<fromRows||cols<fromCols||rows===fromRows&&cols===fromCols)return [];
- const count=giftIntroWaveCount(rows,cols),scale=(CHOICES_DEAL_MS-CHOICES_DEAL_ENTER_MS)/GIFT_INTRO_MS;
- const first=CHOICES_DEAL_ENTER_MS+GIFT_INTRO_POP_MS*GIFT_INTRO_LAND*scale;
- const last=CHOICES_DEAL_ENTER_MS+(giftIntroDelay(count-1,count)+GIFT_INTRO_POP_MS*GIFT_INTRO_LAND)*scale;
- const row=flight.prize.kind==='row';
- return [
-  {atMs:first,frequency:row?880:990,lengthMs:70,gain:.012,voice:'wood',beat:'deal-first'},
-  ...(last>first?[{atMs:last,frequency:row?1175:1320,lengthMs:90,gain:.013,voice:'metal',beat:'deal-last'}]:[])
- ];
+export function choicesEncoreScore(shot){
+ if(!Number.isFinite(shot?.encoreAt))return [];
+ const contacts=varietyExpansionContactTimes(shot);
+ const score=[{atMs:0,frequency:660,lengthMs:110,gain:.023,voice:'relay',beat:'encore'}];
+ if(contacts){
+  score.push({atMs:contacts.first,frequency:880,lengthMs:75,gain:.014,voice:'wood',beat:'edge-first'});
+  if(contacts.last>contacts.first)score.push({atMs:contacts.last,frequency:1175,lengthMs:100,gain:.016,voice:'metal',beat:'edge-last'});
+ }
+ return score;
 }
 
 // Private Choice Lab bus. It reuses the approved instruments, never the other
@@ -114,14 +100,11 @@ export function createChoicesAudio({createContext=()=>{
   const revealMs=Number.isFinite(flight.startAt)&&Number.isFinite(flight.revealAt)?flight.revealAt-flight.startAt:1000;
   scheduleVarietyUnwrap(context,{elapsedMs,destination:master,track,opening:!!flight.opening,revealMs});
  }
- function deal(event,{elapsedMs=0}={}){
-  if(!event?.previousFlight||!Number.isFinite(event.at))return;
-  const id=String(event.previousFlight.id??event.previousRound?.id??'')+':'+event.at;
-  if(!begin('deal',event,elapsedMs,id))return;
-  if(elapsedMs>=CHOICES_DEAL_MS)return;
-  play(choicesDealScore(event),elapsedMs);
+ function encore(shot,{elapsedMs=0}={}){
+  if(!Number.isFinite(shot?.encoreAt)||!begin('encore',shot,elapsedMs))return;
+  play(choicesEncoreScore(shot),elapsedMs);
  }
- return {unlock,reveal,intro,unwrap,deal,stop,
+ return {unlock,reveal,intro,unwrap,encore,stop,
   setVolume(value){
    if(disposed)return;
    const next=Math.max(0,Math.min(1,Number(value)/100||0));if(next===volume)return;

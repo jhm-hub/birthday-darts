@@ -3,13 +3,13 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#201422">
- <title>Presents · Choice Lab</title>
+ <title>Presents · Persistent Pile</title>
  <link rel="stylesheet" href="./gift-choices.css">
  <script type="module" src="./gift-choices-app.js"></script>
 </head>
 <body class="vg-page gc-page">
  <main class="vg-shell">
-  <header class="vg-page-head"><div><p class="vg-eyebrow">FAITH’S PRESENTS</p><h1>Presents <span>· Choice Lab</span></h1><p>Choose a present and follow the surprises.</p></div><a class="vg-back" href="./gifts-variety.html">Previous preview <span aria-hidden="true">↗</span></a></header>
+  <header class="vg-page-head"><div><p class="vg-eyebrow">FAITH’S PRESENTS</p><h1>Presents <span>· Persistent Pile</span></h1><p>One pile. Every present keeps its surprise.</p></div><a class="vg-back" href="./gifts-variety.html">Previous preview <span aria-hidden="true">↗</span></a></header>
   <div class="vg-layout">
    <section class="vg-preview-panel" aria-label="Round preview">
     <div class="vg-preview-head"><span class="vg-kicker"><i aria-hidden="true"></i> THE PRESENT PILE</span><div class="vg-backdrop-control"><label for="choices-background">Backdrop</label><select id="choices-background"><option value="dark">Dark</option><option value="light">Light</option><option value="stream">Stream</option></select></div></div>
@@ -26,11 +26,11 @@
     <section class="gc-comparison" aria-labelledby="choices-comparison-heading">
      <h3 id="choices-comparison-heading">Try another path</h3>
      <p id="choices-comparison-note">Replay the same board with different picks.</p>
-     <div class="gc-comparison-actions"><button id="choices-replay" type="button" class="vg-secondary">Replay this board</button><button id="choices-reveal" type="button" class="vg-secondary" hidden>See the other choices</button></div>
+     <div class="gc-comparison-actions"><button id="choices-replay" type="button" class="vg-secondary">Replay this board</button><button id="choices-reveal" type="button" class="vg-secondary" hidden>See unopened gifts</button></div>
      <div id="choices-unopened" class="gc-unopened" aria-live="polite" hidden></div>
     </section>
     <div class="vg-volume"><label for="choices-volume">Sound <span>Preview volume</span></label><div><span aria-hidden="true">♪</span><input id="choices-volume" type="range" min="0" max="100" value="35" aria-label="Preview volume"><output id="choices-volume-value" for="choices-volume">35%</output></div></div>
-    <details class="vg-bonus-guide"><summary>Inside the present pile <span aria-hidden="true">+</span></summary><dl><div><dt>Your pick</dt><dd>Each present holds its own reward. Choose one, then a fresh pile arrives.</dd></div><div><dt>Bonus surprises</dt><dd>Double boosts the next cash pick. Chain opens bonus presents and can keep going.</dd></div><div><dt>Your collected total</dt><dd>Collected money stays safe, and every path finishes within the selected range.</dd></div></dl></details>
+    <details class="vg-bonus-guide"><summary>Inside the present pile <span aria-hidden="true">+</span></summary><dl><div><dt>Your pick</dt><dd>Each present holds its own reward. Opened gifts stay open; the rest keep their contents.</dd></div><div><dt>Bonus surprises</dt><dd>Double boosts the next cash pick. Chain opens bonus presents and can keep going.</dd></div><div><dt>Encore &amp; the final gift</dt><dd>Extra picks can keep your round going on the same board. The gold present opens last, so a late Double always has cash to boost.</dd></div><div><dt>Your collected total</dt><dd>Collected money stays safe, and every path finishes within the selected range.</dd></div></dl></details>
    </aside>
   </div>
   <section class="vg-history-panel" aria-labelledby="choices-history-heading"><div class="vg-history-heading"><h2 id="choices-history-heading">The unwrapping</h2><p>Your current round, one surprise at a time.</p></div><ol id="choices-history" class="vg-history"><li class="vg-history-empty">Your first present starts the story.</li></ol></section>
