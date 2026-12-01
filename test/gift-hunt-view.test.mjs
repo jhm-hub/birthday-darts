@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {huntBoardPresentation,huntTotalFlow,huntChainRoute,huntReward,huntGiftArt,huntBonusLabel,huntEffectShot} from '../src/gift-hunt-view.js';
+import {huntBoardPresentation,huntTotalFlow,huntChainRoute,huntReward,huntGiftArt,huntBonusLabel,huntRevealLabel,huntEffectShot} from '../src/gift-hunt-view.js';
 import {varietyBoardCell,VARIETY_BOARD_EXPANSION_MS} from '../src/gift-variety-board-motion.js';
 import {varietyFinalePresentation} from '../src/gift-variety-presentation.js';
 import {HUNT_RANGES,startHuntRound,openHunt,availableHuntCells,publicHuntRound,totalHunt} from '../src/gift-hunt-game.js';
@@ -89,6 +89,22 @@ test('Chain extends only at its reveal and automatic openings leave manual picks
  assert.equal(huntBonusLabel(f.shot,{unrevealed:true}),'CHAIN · 1 OF 2');assert.equal(huntBonusLabel(f.shot),'CHAIN · 1 OF 4');
  assert.deepEqual(before.queue,['2:1','2:2']);assert.deepEqual(after.queue,['2:2','2:3','3:3']);assert.equal(before.remaining,3);assert.equal(after.remaining,3);
  assert.equal(huntReward(f.shot).cell,'+2');assert.ok(huntChainRoute(after,2400,{cellPoint:point}).path.includes('150.00'));
+});
+
+test('cascade headlines retain progress through multiplier hits and extensions without leaking new length',()=>{
+ const shot={automatic:true,chainIndex:3,chainCountBefore:5,chainCount:7,prize:{kind:'chain',value:2},chainQueueBefore:['1:1'],chainQueueAfter:['1:2','1:3']};
+ assert.equal(huntRevealLabel(shot,{unrevealed:true}),'CHAIN · 3 OF 5');
+ assert.equal(huntRevealLabel(shot),'CHAIN EXTENDED · 3/7');
+ const boost={...shot,prize:{kind:'multiply',value:2},multiplierBefore:4,multiplierAfter:8};
+ assert.equal(huntRevealLabel(boost),'BONUS STACKED · CHAIN 3/7');
+ const big={...boost,chainIndex:36,chainCountBefore:36,chainCount:36,multiplierBefore:256,multiplierAfter:1024,prize:{kind:'multiply',value:4}};
+ assert.equal(huntRevealLabel(big),'MEGA BONUS BOOST · CHAIN 36/36');
+ assert.ok(huntRevealLabel(big).length<=30,'fits the existing header without another badge');
+ assert.equal(huntReward(big).title,'Bonus ×256 → ×1024');
+ assert.equal(huntRevealLabel({...boost,automatic:false}),'BONUS STACKED');
+ const secret={...shot};Object.defineProperty(secret,'prize',{get(){throw Error('Unrevealed reward must stay hidden');}});
+ assert.equal(huntRevealLabel(secret,{unrevealed:true}),'CHAIN · 3 OF 5');
+ assert.equal(huntRevealLabel({...boost,prize:{kind:'cash'}}),'CHAIN · 3 OF 7');
 });
 
 test('sixth-edge rewards keep existing poses continuous and preserve opened gifts',()=>{

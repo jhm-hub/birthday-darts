@@ -30,7 +30,7 @@ function finish(r,choose=(r,c)=>c[0],inspect=()=>{}){
 test('upfront bank is safe, all 25 starting presents are choices and the finite bound includes every route',()=>{
  for(const range of HUNT_RANGES)for(let seed=0;seed<100;seed++){
   const r=startHuntRound({rangeId:range.id,seed:'funded-hunt-'+seed,now:0});
-  assert.equal(totalHunt(r),range.min*100);assert.equal(r.remaining,5);assert.equal(r.bankCents,range.min*100);
+  assert.equal(r.poolVersion,3);assert.equal(totalHunt(r),range.min*100);assert.equal(r.remaining,5);assert.equal(r.bankCents,range.min*100);
   assert.equal(availableHuntCells(r).length,25);assert.ok(availableHuntCells(r).includes('4:4'));assert.equal(r.finalCell,null);
   const cards=Object.values(r.pool).map(a=>a.prize),bound=huntPoolBound(cards);
   assert.deepEqual(r.proof,{...bound,budgetCents:(range.max-range.min)*100});
@@ -139,7 +139,25 @@ test('invalid actions and altered saves are rejected transactionally, while publ
   const bad=copy(r);change(bad);const before=JSON.stringify(bad);assert.throws(()=>openHunt(bad,availableHuntCells(bad)[0],102));assert.equal(JSON.stringify(bad),before);
  }
  const publicRound=publicHuntRound(r),text=JSON.stringify(publicRound);
- for(const key of ['pool','assignments','range','seed','visualSeed','proof','route'])assert.ok(!(key in publicRound));
+ for(const key of ['pool','assignments','range','seed','visualSeed','proof','route','poolVersion'])assert.ok(!(key in publicRound));
  assert.ok(!text.includes('private-hunt')&&!text.includes('private-art'));assert.equal(publicRound.bankCents,r.bankCents);
  assert.ok(!('choiceToken' in publicRound.opened[0])&&!('pileBefore' in publicRound.opened[0]));
+});
+
+
+test('new sealed-board generation yields more real stacks and Chain extensions while retaining short rounds',t=>{
+ const results=[];
+ for(const poolVersion of [2,3]){
+  const stats={poolVersion,chain:0,extensions:0,stacks:0,short:0,cleared:0};
+  for(let seed=0;seed<120;seed++){
+   const draw=random(seed*13007+419),r=startHuntRound({rangeId:HUNT_RANGES[seed%5].id,seed:'cascade-regression-'+seed,now:0,poolVersion});
+   let chain=false,extension=false,boosts=0;
+   while(r.completedAt===null){const choices=availableHuntCells(r),s=openHunt(r,r.chainQueue[0]??choices[draw(choices.length)],r.opened.length+1);chain||=s.chainGranted>0;extension||=s.automatic&&s.chainGranted>0;boosts+=s.prize.kind==='multiply';}
+   stats.chain+=chain;stats.extensions+=extension;stats.stacks+=boosts>=2;stats.short+=r.opened.length===5;stats.cleared+=r.opened.length===r.rows*r.cols;
+  }
+  results.push(stats);t.diagnostic(JSON.stringify(stats));
+ }
+ const [before,after]=results;
+ assert.ok(after.chain>=before.chain+8);assert.ok(after.extensions>=before.extensions+5);assert.ok(after.stacks>=before.stacks+5);
+ assert.ok(after.short>=10);assert.ok(after.cleared<12);
 });

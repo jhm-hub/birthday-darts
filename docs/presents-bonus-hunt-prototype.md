@@ -1,6 +1,6 @@
 # Presents — Bonus Hunt prototype
 
-Preview: `gifts-hunt.html?v=no-duds-v3`.
+Preview: `gifts-hunt.html?v=cascade-mix-v4`.
 Comparison: `gifts-choices.html?v=five-by-five-v4` remains the previous 5×5 game.
 
 ## Play
@@ -27,6 +27,27 @@ The bank is the selected range minimum. Every prize is sealed before the first c
 The proof counts the cost of discovering bonus cards. With five manual picks, the maximum number of productive cards is at most `5 + Σ max(0, grant − 1)` across every Chain and manual-grant card. It accounts for effective multiplier and Double cards, cash fallbacks on other bonuses, and payment of a remaining charge. A card cannot count as both an effective bonus and its replacement cash. This reserves the fallback money before play rather than clamping a payout afterward.
 
 Boards vary in boost, Chain and extra-pick composition. Lower payouts are favored through board-content probabilities, not by secretly requiring extra opens or selecting a second payout floor. Distribution measurements are sampled blind routes; deliberate choices can change the result.
+
+## Chain and multiplier mix
+
+New hunts use board generation 3, with more opportunities to find multiple total multipliers and two- or three-gift Chains. Chain cards are placed on the initial 5×5 alongside growth and multiplier opportunities; their positions are sealed before the first choice. A Chain can open another Chain, find a multiplier, or use a pending Double on cash. Short rounds remain possible; a rare cascade can grow much longer. The starting choices, positive fallback rules and payout proof are unchanged. Chain targeting still uses nearest unopened positions and randomized ties, without consulting the prizes inside them.
+
+The bottom-bar headline retains the current Chain progress during multiplier and extension reveals. This keeps a longer cascade readable without adding another meter or covering the board.
+
+Generation is committed when the board is created. Existing version-2 sessions without a generation tag continue with their exact original gifts, amounts and clocks; Replay uses that same generation. Only New hunt uses the updated mix. The previous generator is preserved in source, and the complete prior release is tagged `presents-hunt-before-cascade-tuning-2026-11-30`.
+
+An independent comparison used the same blind choice strategy for 500 rounds per version, 100 in each range:
+
+| Observed outcome | Previous mix | Updated mix |
+| --- | ---: | ---: |
+| At least one Chain | 30.8% | 50.4% |
+| A Chain extended another Chain | 7.0% | 19.6% |
+| Two or more total-multiplier hits | 0.6% | 6.2% |
+| Five-pick finish | 24.4% | 25.8% |
+| Average presents opened | 7.60 | 8.93 |
+| Entire visible board opened | 0.8% | 1.2% |
+
+Every sampled reveal was useful and every final total stayed in range. The funded board proof, rather than the sample alone, supplies the ceiling guarantee. The updated sample finished in the lower half 81.8% of the time overall (77–86% by range), versus 74.2% before. These are sample estimates, not promised frequencies for an individual viewer or session.
 
 ## Save and comparison
 

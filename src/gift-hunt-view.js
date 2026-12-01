@@ -71,6 +71,17 @@ export function huntBonusLabel(shot,{unrevealed=false}={}){
  const count=Number(unrevealed?shot.chainCountBefore??shot.beforeRound?.chainCount:shot.chainCount);
  return Number.isInteger(count)&&count>=index?'CHAIN · '+index+' OF '+count:'CHAIN · BONUS '+index;
 }
+/** Award headlines keep actual cascade progress in the same small header. */
+export function huntRevealLabel(shot,{unrevealed=false}={}){
+ if(unrevealed)return huntBonusLabel(shot,{unrevealed:true});
+ const kind=shot?.prize?.kind;
+ if(kind!=='multiply'&&kind!=='chain')return huntBonusLabel(shot);
+ const cue=huntBonusCue(shot),index=Number(shot.chainIndex),count=Number(shot.chainCount);
+ const progress=shot.automatic&&Number.isInteger(index)&&index>0&&Number.isInteger(count)&&count>=index?index+'/'+count:'';
+ if(kind==='chain')return (cue.stacked?'CHAIN EXTENDED':'CHAIN REACTION')+(progress?' · '+progress:'');
+ return (cue.tier===3?'MEGA BONUS BOOST':cue.stacked?'BONUS STACKED':'BONUS BOOST')+(progress?' · CHAIN '+progress:'');
+}
+
 const cents=value=>{try{return BigInt(value??0);}catch{return 0n;}};
 function money(value){
  const n=cents(value),sign=n<0n?'-':'',amount=n<0n?-n:n;
@@ -221,7 +232,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   const last=varietyPresentationShot((round.opened??[]).at(-1));
   const announcement=active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
   const copy=announcement?huntReward(announcement):null;
-  $('.vg-bar-label').textContent=copy?(announcement.prize.kind==='multiply'?(huntBonusCue(announcement).tier===3?'MEGA BONUS BOOST':huntBonusCue(announcement).stacked?'BONUS STACKED':'BONUS BOOST'):announcement.prize.kind==='chain'?(announcement.automatic?'CHAIN EXTENDED':'CHAIN REACTION'):huntBonusLabel(announcement)):active&&flight.automatic?huntBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
+  $('.vg-bar-label').textContent=copy?huntRevealLabel(announcement):active&&flight.automatic?huntRevealLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
   $('.vg-bar-title').textContent=copy?.title??(active?(flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!!round.viewer&&round.viewer.length>20;
