@@ -3,6 +3,7 @@ import {
  scheduleVarietyScore,scheduleVarietyUnwrap,
 } from './gift-variety-audio.js';
 import {varietyExpansionContactTimes} from './gift-variety-board-motion.js';
+import {giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_POP_MS,GIFT_INTRO_LAND} from './gift-intro-motion.js';
 
 // Use real same-board arrival and Chain contacts. Capacity/Encore growth has
 // its own later clock, after the selected prize has reached the running total.
@@ -10,6 +11,14 @@ export function choicesRevealScore(shotOrPrize){
  const prize=shotOrPrize?.prize??shotOrPrize;
  if(!prize)return [];
  let score=varietyRevealScore(shotOrPrize);
+ if(['row','column','extra'].includes(prize.kind)){
+  score=score.filter(note=>!note.beat.startsWith('arrival-'));
+  const contacts=varietyExpansionContactTimes(shotOrPrize,{maxDimension:6});
+  if(contacts){
+   score.push({atMs:contacts.first,frequency:prize.kind==='row'?880:990,lengthMs:95,gain:.024,voice:'wood',beat:'arrival-first'});
+   if(contacts.last>contacts.first)score.push({atMs:contacts.last,frequency:prize.kind==='row'?1175:1320,lengthMs:140,gain:.026,voice:'metal',beat:'arrival-last'});
+  }
+ }
  if(Number.isFinite(shotOrPrize?.encoreAt))score=score.filter(note=>!note.beat.startsWith('arrival-'));
  if(prize.kind==='chain'){
   const count=Number(prize.granted??shotOrPrize?.chainGranted??2);
@@ -20,13 +29,18 @@ export function choicesRevealScore(shotOrPrize){
 
 export function choicesEncoreScore(shot){
  if(!Number.isFinite(shot?.encoreAt))return [];
- const contacts=varietyExpansionContactTimes(shot);
+ const contacts=varietyExpansionContactTimes(shot,{maxDimension:6});
  const score=[{atMs:0,frequency:660,lengthMs:110,gain:.023,voice:'relay',beat:'encore'}];
  if(contacts){
   score.push({atMs:contacts.first,frequency:880,lengthMs:75,gain:.014,voice:'wood',beat:'edge-first'});
   if(contacts.last>contacts.first)score.push({atMs:contacts.last,frequency:1175,lengthMs:100,gain:.016,voice:'metal',beat:'edge-last'});
  }
  return score;
+}
+
+export function choicesIntroScore(round){
+ const score=varietyIntroScore(),count=giftIntroWaveCount(round?.rows??5,round?.cols??5);
+ return score.map(note=>note.beat==='welcome-last'?{...note,atMs:Math.round(giftIntroDelay(count-1,count)+GIFT_INTRO_POP_MS*GIFT_INTRO_LAND)}:note);
 }
 
 // Private Choice Lab bus. It reuses the approved instruments, never the other
@@ -93,7 +107,7 @@ export function createChoicesAudio({createContext=()=>{
   play(choicesRevealScore(shot),elapsedMs);
  }
  function intro(round,{elapsedMs=0}={}){
-  if(begin('intro',round,elapsedMs))play(varietyIntroScore(),elapsedMs);
+  if(begin('intro',round,elapsedMs))play(choicesIntroScore(round),elapsedMs);
  }
  function unwrap(flight,{elapsedMs=0}={}){
   if(!begin('unwrap',flight,elapsedMs)||!volume)return;

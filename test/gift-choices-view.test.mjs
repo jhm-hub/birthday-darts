@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {choicesBoardPresentation,choicesEncoreAt,choicesBonusLabel,choicesGiftArt,choicesReward} from '../src/gift-choices-view.js';
+import {choicesBoardPresentation,choicesEncoreAt,choicesBonusLabel,choicesGiftArt,choicesReward,choicesContinuationCopy} from '../src/gift-choices-view.js';
 import {varietyBoardCell,VARIETY_BOARD_EXPANSION_MS} from '../src/gift-variety-board-motion.js';
 import {varietyBonusMotion} from '../src/gift-variety-bonus-motion.js';
+import {varietySuspenseMotion,varietyPayoffMotion} from '../src/gift-variety-reveal-motion.js';
 import {varietyTotalFlow,varietyFinalePresentation} from '../src/gift-variety-presentation.js';
 
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
@@ -179,4 +180,115 @@ test('welcome runs once and an immediate first selection stays at full size',()=
  const early=sample(f,90),p=pose(early,2,1);
  assert.ok(early.layout.intro);assert.equal(p.opacity,1);assert.equal(p.sx,1);assert.equal(p.sy,1);assert.equal(p.y,0);
  for(const time of [620,2300,3000])assert.equal(sample(f,time).layout.intro,null);
+});
+
+
+function birthdayFixture(){
+ const f=fixture({rows:5,cols:5,kind:'cash'});
+ Object.assign(f.before,{rows:5,cols:5,finalCell:'4:4',remaining:1});
+ Object.assign(f.shot,{rowsBefore:5,colsBefore:5,rowsAfter:5,colsAfter:5,remainingBefore:1,remainingAfter:1,
+  earlyBonusGranted:1,encoreGranted:0,growthReason:'',encoreAt:3480,finishAt:4480});
+ Object.assign(f.round,{rows:5,cols:5,finalCell:'4:4',remaining:1});
+ return f;
+}
+
+test('Birthday Bonus adds its pick only after collection and keeps the selected cash prize',()=>{
+ const f=birthdayFixture(),prize=JSON.stringify(f.shot.prize);
+ assert.equal(choicesEncoreAt(f.shot),3480);
+ for(const time of [1000,2299,2300,2920,3479]){
+  const view=sample(f,time);
+  assert.equal(view.remaining,time<2300?1:0);
+  assert.equal(view.encore.active,false);assert.equal(choicesContinuationCopy(view.encore),null);
+  assert.equal(view.rows,5);assert.equal(view.cols,5);assert.equal(view.layout.expansion,null);
+ }
+ assert.equal(varietyTotalFlow(f.round,f.shot,2919).total,100);
+ assert.equal(varietyTotalFlow(f.round,f.shot,2920).total,600);
+ for(const time of [3480,3600,4479]){
+  const view=sample(f,time),copy=choicesContinuationCopy(view.encore);
+  assert.equal(view.remaining,1);assert.equal(view.encore.birthdayGranted,1);assert.equal(view.encore.granted,0);
+  assert.equal(copy.label,'BIRTHDAY BONUS');assert.equal(copy.title,'+1 extra pick');
+  assert.equal(view.opened.get(f.shot.cell).prize.kind,'cash');assert.equal(view.layout.expansion,null);
+ }
+ assert.equal(JSON.stringify(f.shot.prize),prize);
+ assert.equal(choicesContinuationCopy(sample(f,4480).encore),null);
+ const encore=fixture({encore:true});
+ assert.equal(choicesContinuationCopy(sample(encore,3480).encore).label,'ENCORE');
+});
+
+test('Birthday Bonus reload and reduced motion preserve the same hidden-before and shown-after boundary',()=>{
+ const f=birthdayFixture(),saved=JSON.stringify(f);
+ for(const reduced of [false,true])for(const time of [2299,2300,3479,3480,3750,4480,7000]){
+  const restored=JSON.parse(saved),live=sample(f,time,{reduced});
+  const resume=choicesBoardPresentation(restored.round,null,time,{reduced});
+  assert.deepEqual(resume,live);
+  assert.equal(choicesContinuationCopy(resume.encore)?.label??null,time>=3480&&time<4480?'BIRTHDAY BONUS':null);
+ }
+ const fallback={...f.shot};delete fallback.encoreAt;
+ assert.equal(choicesEncoreAt(fallback),fallback.revealAt+1180);
+ assert.equal(JSON.stringify(f),saved);
+});
+
+test('fixed 5×5 welcome fits a 315 px overlay and every cell settles within the 620 ms intro',()=>{
+ const round={id:'full-board',startedAt:1000,completedAt:null,rows:5,cols:5,opened:[],remaining:3,chainQueue:[],finalCell:'4:4'};
+ const scale=315/420,footerTop=(460-12-91)*scale;
+ for(let age=0;age<=620;age+=5){
+  const view=choicesBoardPresentation(round,null,1000+age);
+  assert.equal(view.rows,5);assert.equal(view.cols,5);assert.equal(view.finalCell,'4:4');
+  assert.equal(view.layout.expansion,null);
+  for(let row=0;row<5;row++)for(let col=0;col<5;col++){
+   const p=pose(view,row,col);
+   // Match the renderer's 50% 70% transform origin and logical stage inset.
+   const left=(12+p.left+p.x+p.width*.5*(1-p.sx))*scale;
+   const top=(16+p.top+p.y+p.height*.7*(1-p.sy))*scale;
+   const right=left+p.width*p.sx*scale,bottom=top+p.height*p.sy*scale;
+   assert.ok(left>=0&&right<=315,`horizontal clipping at ${row}:${col}/${age}`);
+   assert.ok(top>=0&&bottom<footerTop,`footer overlap at ${row}:${col}/${age}`);
+   if(age>=540){assert.equal(p.opacity,1);assert.equal(p.sx,1);assert.equal(p.sy,1);assert.equal(p.y,0);}
+  }
+ }
+ const ready=choicesBoardPresentation(round,null,1620);
+ assert.equal(ready.layout.intro,null);assert.equal(ready.layout.active,false);
+ close(pose(ready,4,4).width*scale,59.4);close(pose(ready,4,4).height*scale,48.9);
+ const selected={id:'first',cell:'0:4',startAt:1020,revealAt:2120,finishAt:3300,rowsBefore:5,colsBefore:5,rowsAfter:5,colsAfter:5,prize:{kind:'cash',baseCents:500}};
+ const opening=choicesBoardPresentation({...round,opened:[selected]},selected,1090);
+ assert.equal(pose(opening,0,4).opacity,1);assert.equal(pose(opening,0,4).sx,1);assert.equal(pose(opening,0,4).sy,1);
+ const late=choicesBoardPresentation({...round,opened:[selected]},null,4000);
+ assert.equal(late.layout.intro,null);assert.equal(late.layout.expansion,null);assert.equal(late.opened.has('0:4'),true);
+});
+
+
+test('Choice Lab accepts a sixth edge while keeping the final gift at 4:4',()=>{
+ const f=birthdayFixture();
+ Object.assign(f.shot,{earlyBonusGranted:0,encoreAt:undefined,finishAt:3740,growthReason:'row',rowsAfter:6,colsAfter:6,prize:{kind:'row',value:1,granted:1}});
+ Object.assign(f.round,{rows:6,cols:6});
+ const before=sample(f,2299),reveal=sample(f,2300),settled=sample(f,3300);
+ assert.equal(before.rows,5);assert.equal(before.cols,5);
+ assert.equal(reveal.rows,6);assert.equal(reveal.cols,6);assert.equal(reveal.finalCell,'4:4');
+ assert.equal(pose(reveal,5,5).opacity,0);
+ assert.equal(settled.rows,6);assert.equal(settled.cols,6);assert.equal(settled.layout.expansion,null);
+ assert.equal(pose(settled,5,5).opacity,1);
+ close(pose(settled,5,5).width*315/420,49.5);
+ close(pose(settled,5,5).height*315/420,40.75);
+ assert.equal(settled.opened.get('0:0').id,'old');assert.equal(settled.opened.get('2:1').id,'shot');
+ assert.equal(choicesGiftArt(f.round.colorSeed,'4:4',{final:true}),choicesGiftArt(f.before.colorSeed,'4:4',{final:true}));
+});
+
+
+test('small Choice Lab particles stay inside six-cell boards and clear the prize text lane',()=>{
+ for(const [rows,cols]of [[6,5],[5,6],[6,6]]){
+  const width=396/cols,height=326/rows,options={rows:Math.min(rows,5),cols:Math.min(cols,5)};
+  for(const kind of ['multiply','chain']){
+   const shot={startAt:1000,revealAt:2300,finishAt:3740,prize:{kind,value:2}};
+   for(let time=1840;time<=3140;time+=3){
+    for(const [name,motion]of [['suspense',varietySuspenseMotion],['payoff',varietyPayoffMotion]]){
+     for(const p of motion(shot,time,options).glints){
+      assert.ok(p.size<=3);
+      assert.ok(p.x*width/100-p.size/2>0&&p.x*width/100+p.size/2<width);
+      assert.ok(p.y*height/100-p.size/2>0&&p.y*height/100+p.size/2<height);
+      if(name==='payoff'){assert.ok(p.x<=24||p.x>=76);assert.ok(p.y<22||p.y>70);}
+     }
+    }
+   }
+  }
+ }
 });

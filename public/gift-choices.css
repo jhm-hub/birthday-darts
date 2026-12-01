@@ -11,6 +11,9 @@
 .gc-unopened ul{margin:0;padding-left:18px}
 .gc-unopened strong{color:#fff0bd}
 
+/* Give the larger board more artwork inside its unchanged cell hitboxes. */
+.vg-stage .vg-cell{padding:1px 3px 6px}
+
 /* The reserved final gift stays in its original cell and keeps the normal size. */
 .gc-final-gift-label{position:absolute;z-index:6;left:2px;right:2px;bottom:0;text-align:center;pointer-events:none;color:#ffe6a6;font-size:11px;line-height:1.1;font-weight:1000;letter-spacing:.2px;white-space:nowrap;text-shadow:0 2px #251329,1px 0 #251329,-1px 0 #251329,0 -1px #251329}
 .gc-final-gift-label[hidden]{display:none}

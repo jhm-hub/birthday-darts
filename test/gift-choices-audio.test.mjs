@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createChoicesAudio,choicesRevealScore,choicesEncoreScore} from '../src/gift-choices-audio.js';
+import {createChoicesAudio,choicesRevealScore,choicesEncoreScore,choicesIntroScore} from '../src/gift-choices-audio.js';
 import {varietyRevealScore,varietyScorePeakBound,VARIETY_MASTER_GAIN} from '../src/gift-variety-audio.js';
 import {varietyExpansionContactTimes} from '../src/gift-variety-board-motion.js';
 
@@ -86,4 +86,14 @@ test('pending unlock can join a live Encore and disposal prevents a restart',asy
  const a=createChoicesAudio({createContext:()=>ctx}),shot=fixture();a.unlock();a.encore(shot);assert.equal(sources(ctx).length,0);
  resume();await Promise.resolve();a.encore(shot,{elapsedMs:choicesEncoreScore(shot)[1].atMs+61});assert.equal(starts(ctx).length,1);a.dispose();const count=ctx.nodes.length;
  a.unlock();a.intro({id:'later'});a.unwrap({id:'later'});a.reveal(fixture());a.encore(fixture('later'));a.reset();a.finale();a.setVolume(100);assert.equal(ctx.nodes.length,count);assert.equal(ctx.state,'closed');
+});
+
+test('5×5 welcome and sixth-edge contacts match the actual gift waves',()=>{
+ assert.deepEqual(choicesIntroScore({rows:5,cols:5}).map(note=>note.atMs),[126,386]);
+ for(const [rows,cols]of [[6,5],[5,6],[6,6]]){
+  const shot={...fixture(),rowsBefore:5,colsBefore:5,rowsAfter:rows,colsAfter:cols,prize:{kind:rows===5?'column':cols===5?'row':'extra',value:3},encoreAt:undefined};
+  const contacts=varietyExpansionContactTimes(shot,{maxDimension:6});
+  assert.deepEqual(choicesRevealScore(shot).filter(n=>n.beat.startsWith('arrival')).map(n=>n.atMs),[contacts.first,contacts.last]);
+  assert.deepEqual(choicesEncoreScore({...shot,encoreAt:3380}).slice(1).map(n=>n.atMs),[contacts.first,contacts.last]);
+ }
 });

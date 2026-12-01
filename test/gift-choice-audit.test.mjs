@@ -11,7 +11,8 @@ const visible=r=>regularLeft(r).filter(cell=>{const [row,col]=cell.split(':').ma
 
 function funding(r){
  const prizes=Object.values(r.pool).map(a=>a.prize),cash=prizes.filter(p=>p.kind==='cash');
- assert.ok(prizes.length<=25);assert.equal(prizes.length,r.poolRows*r.poolCols);
+ assert.ok(prizes.length>=25&&prizes.length<=36);assert.equal(prizes.length,r.poolRows*r.poolCols);
+ assert.ok(r.poolRows>=5&&r.poolRows<=6&&r.poolCols>=5&&r.poolCols<=6);
  assert.equal(prizes.filter(p=>p.kind==='double').length,1);
  for(const p of cash)assert.ok(Number.isSafeInteger(p.baseCents)&&p.baseCents>=100&&p.baseCents<=2500&&p.baseCents%100===0);
  const sum=cash.reduce((n,p)=>n+p.baseCents,0),largest=Math.max(...cash.map(p=>p.baseCents));
@@ -20,7 +21,9 @@ function funding(r){
  assert.equal(r.proof.doubleAllowanceCents,largest);
  assert.equal(r.proof.lowerCents,sum*multiplier);assert.equal(r.proof.upperCents,(sum+largest)*multiplier);
  assert.ok(sum*multiplier>=r.band.min*100);assert.ok((sum+largest)*multiplier<=r.band.max*100);
- assert.equal(r.finalCell,'2:2');assert.equal(r.pool[r.finalCell].prize.kind,'cash');
+ const mid=Math.floor((r.range.min+r.range.max)/2);
+ assert.ok(r.band.min===r.range.min&&r.band.max===mid||r.band.min===mid+1&&r.band.max===r.range.max);
+ assert.equal(r.finalCell,'4:4');assert.equal(r.pool[r.finalCell].prize.kind,'cash');
 }
 
 // Independent arithmetic, without using the engine transition or display total.
@@ -55,7 +58,11 @@ function assertOpening(r,cell,sealed,stats={}){
  const expectedAvailable=r.completedAt!==null?[]:r.finalPending?[r.finalCell]:visible(r);
  assert.deepEqual(availableChoiceCells(r),expectedAvailable);
  if(r.completedAt===null)assert.ok(expectedAvailable.length>0,'continuation must expose an actual fixed gift');
- const unused=regularLeft(r).length,rawRemaining=before.remaining-1+shot.granted;
+ const expectsEarly=!before.finalPending&&before.opened.length===2&&[...before.opened.map(s=>s.prize),p].every(prize=>['cash','coal'].includes(prize.kind));
+ assert.equal(shot.earlyBonusGranted,Number(expectsEarly));assert.equal(shot.earlyBonusReason,expectsEarly?'third-pick':'');
+ assert.equal(r.earlyBonusCount,before.earlyBonusCount+Number(expectsEarly));assert.ok(r.earlyBonusCount<=1);
+ if(expectsEarly){assert.equal(shot.encoreGranted,0);assert.equal(r.remaining,1);stats.early=(stats.early??0)+1;}
+ const unused=regularLeft(r).length,rawRemaining=before.remaining-1+shot.granted+shot.earlyBonusGranted;
  if(grants.has(p.kind)){
   assert.equal(shot.granted,Math.min(p.value,Math.max(0,unused-(before.remaining-1))));
   assert.equal(shot.prize.granted,shot.granted);
@@ -72,6 +79,8 @@ function assertOpening(r,cell,sealed,stats={}){
  }
  if(p.kind==='chain')stats['chain'+shot.granted]=(stats['chain'+shot.granted]??0)+1;
  if(p.kind==='multiply'&&before.cashCents===0)stats.zeroBankBoost=(stats.zeroBankBoost??0)+1;
+ if(r.rows>before.rows)stats.row=(stats.row??0)+1;
+ if(r.cols>before.cols)stats.column=(stats.column??0)+1;
  if(shot.finalGift){
   assert.equal(r.completedAt,shot.openedAt);assert.equal(r.remaining,0);assert.equal(r.nextCashMultiplier,1);
   assert.equal(r.opened.filter(s=>s.finalGift).length,1);assert.ok(money(r)>=r.band.min*100);
@@ -85,6 +94,7 @@ function choose(r,mode){
  const score=p=>mode==='cash'?(p.kind==='cash'?100-p.baseCents/100:0):
   mode==='bonuses'?(grants.has(p.kind)?100+p.value:p.kind==='double'?90:0):
   mode==='multiply'?(p.kind==='multiply'?100+p.value:p.kind==='cash'?p.baseCents/100:0):
+  mode==='capacity'?(p.kind==='chain'?-20:p.kind==='multiply'?-10:10):
   mode==='doubleLast'?(p.kind==='double'?-100:p.kind==='cash'?0:10):
   mode==='chainLast'?(p.kind==='chain'?-100:p.kind==='cash'?0:10):0;
  if(mode==='random')return options[(r.opened.length*17+r.seed.length*7+r.cashCents/100)%options.length];
@@ -93,25 +103,60 @@ function choose(r,mode){
 
 test('all ranges are independently funded, immutable, and finite under adversarial routes',()=>{
  const stats={};let rounds=0,opened=0;
- for(const range of CHOICE_RANGES)for(let seed=0;seed<4;seed++)for(const mode of ['cash','bonuses','multiply','doubleLast','chainLast','random']){
+ for(const range of CHOICE_RANGES)for(let seed=0;seed<4;seed++)for(const mode of ['cash','bonuses','multiply','doubleLast','chainLast','capacity','random']){
   const r=startChoiceRound({rangeId:range.id,seed:'persistent-audit-'+seed,now:1000});
-  funding(r);assert.equal(r.remaining,3);assert.equal(r.rows,3);assert.equal(r.cols,3);
+  funding(r);assert.equal(r.version,4);assert.equal(r.remaining,3);assert.equal(r.rows,5);assert.equal(r.cols,5);
+  assert.equal(availableChoiceCells(r).length,24);assert.ok(!availableChoiceCells(r).includes('4:4'));
   const sealed=copy(r.pool);
-  while(r.completedAt===null){assert.ok(r.opened.length<25);assertOpening(r,choose(r,mode),sealed,stats);opened++;}
-  assert.ok(money(r)>=range.min*100&&money(r)<=range.max*100);assert.ok(r.encoreCount<=21);
+  while(r.completedAt===null){assert.ok(r.opened.length<36);assertOpening(r,choose(r,mode),sealed,stats);opened++;}
+  assert.ok(money(r)>=range.min*100&&money(r)<=range.max*100);assert.ok(r.encoreCount<=Object.keys(sealed).length-4);
   assert.equal(validateChoiceRound(r),money(r));rounds++;
  }
- assert.equal(rounds,120);assert.ok(opened>500);
- assert.ok(stats.encores>0&&stats.chargedFinal>0&&stats.zeroBankBoost>0);
- assert.ok(stats.chain0>0&&stats.chain1>0&&stats.chain2>0,'exercise capped and full Chain grants');
+ assert.equal(rounds,140);assert.ok(opened>500);
+ assert.ok(stats.encores>0&&stats.chargedFinal>0&&stats.zeroBankBoost>0&&stats.early>0&&stats.row>0&&stats.column>0);
+ assert.ok(stats.chain0>0&&stats.chain1>0&&stats.chain2>0,'exercise capped and full Chain grants: '+JSON.stringify(stats));
 });
 
 test('a first multiplier is selectable, while final and opened gifts stay unavailable',()=>{
- const r=startChoiceRound({rangeId:'range3',seed:'first-boost-audit',now:100});
- const sealed=copy(r.pool),boost=availableChoiceCells(r).find(c=>r.pool[c].prize.kind==='multiply');
+ let r,boost;
+ for(let seed=0;seed<32&&!boost;seed++){r=startChoiceRound({rangeId:'range3',seed:'first-boost-audit-'+seed,now:100});boost=availableChoiceCells(r).find(c=>r.pool[c].prize.kind==='multiply');}
+ const sealed=copy(r.pool);
  assert.ok(boost);const initial=copy(r);assert.throws(()=>openChoice(r,r.finalCell,101));assert.deepEqual(r,initial);
  assertOpening(r,boost,sealed);assert.equal(r.cashCents,0);assert.equal(r.multiplier,sealed[boost].prize.value);
  const opened=copy(r);assert.throws(()=>openChoice(r,boost,102));assert.deepEqual(r,opened);
+});
+
+test('three cash gifts keep their exact contents and award one separate, replayable Birthday Bonus',()=>{
+ for(const range of CHOICE_RANGES){
+  const r=startChoiceRound({rangeId:range.id,seed:'three-cash-audit',now:100}),sealed=copy(r.pool);
+  const cash=availableChoiceCells(r).filter(c=>sealed[c].prize.kind==='cash').slice(0,4);assert.equal(cash.length,4);
+  for(let i=0;i<3;i++){
+   const shot=assertOpening(r,cash[i],sealed);assert.equal(shot.earlyBonusGranted,i===2?1:0);
+   assert.equal(shot.granted,0);assert.equal(shot.prize.granted,undefined);assert.equal(shot.encoreGranted,0);
+   assert.equal(r.cashCents,cash.slice(0,i+1).reduce((n,c)=>n+sealed[c].prize.baseCents,0));
+  }
+  assert.equal(r.remaining,1);assert.equal(r.allocated,4);assert.equal(r.earlyBonusCount,1);assert.equal(r.finalPending,false);
+  const restored=copy(r),unchanged=copy(restored);validateChoiceRound(restored);validateChoiceRound(restored);assert.deepEqual(restored,unchanged);
+  const a=assertOpening(r,cash[3],sealed),b=assertOpening(restored,cash[3],sealed);
+  assert.equal(a.earlyBonusGranted,0);assert.equal(b.earlyBonusGranted,0);assert.equal(r.earlyBonusCount,1);
+  assert.equal(a.encoreGranted,b.encoreGranted);assert.deepEqual(r.assignments,restored.assignments);
+  const publicThird=publicChoiceRound(r).opened[2];assert.equal(publicThird.earlyBonusGranted,1);assert.equal(publicThird.prize.kind,'cash');
+ }
+});
+
+test('a useful third gift suppresses the Birthday Bonus without gating any initial choice',()=>{
+ let checked=0,sawBonusOutsideOldCore=false,sawMoreThanTwoCoreCash=false;
+ for(let seed=0;seed<20;seed++){
+  const r=startChoiceRound({rangeId:'range3',seed:'uniform-layout-audit-'+seed,now:100}),sealed=copy(r.pool),available=availableChoiceCells(r);
+  assert.equal(available.length,24);
+  const cash=available.filter(c=>sealed[c].prize.kind==='cash'),bonus=available.find(c=>sealed[c].prize.kind==='double'||sealed[c].prize.kind==='multiply');
+  sawBonusOutsideOldCore ||= available.some(c=>c.split(':').some(n=>+n>=3)&&!['cash','coal'].includes(sealed[c].prize.kind));
+  sawMoreThanTwoCoreCash ||= cash.filter(c=>c.split(':').every(n=>+n<3)).length>2;
+  if(!bonus)continue;
+  assertOpening(r,cash[0],sealed);assertOpening(r,cash[1],sealed);const third=assertOpening(r,bonus,sealed);
+  assert.equal(third.earlyBonusGranted,0);assert.equal(r.earlyBonusCount,0);checked++;
+ }
+ assert.ok(checked>0&&sawBonusOutsideOldCore&&sawMoreThanTwoCoreCash,'old3×3 placement guarantees must be gone');
 });
 
 test('same seeded board has real counterfactual totals and identical fixed rewards on replay',()=>{
@@ -150,7 +195,7 @@ test('public state hides fixed rewards, final value, proof and private outcome i
  assertOpening(r,choose(r,'multiply'),copy(r.pool));
  const exposed=publicChoiceRound(r),json=JSON.stringify(exposed);
  for(const key of ['seed','visualSeed','band','pool','assignments','proof','certificate','committedPrize','choiceToken','pileBefore','route'])assert.ok(!json.includes('"'+key+'"'),key);
- assert.ok(!json.includes(r.seed));assert.equal(exposed.finalCell,'2:2');assert.ok(!exposed.opened.some(s=>s.finalGift));
+ assert.ok(!json.includes(r.seed));assert.equal(exposed.finalCell,'4:4');assert.ok(!exposed.opened.some(s=>s.finalGift));
  const a=startChoiceRound({seed:'secret-A',visualSeed:'same-art',now:0}),b=startChoiceRound({seed:'secret-B',visualSeed:'same-art',now:0});
  assert.equal(a.pileId,b.pileId);assert.equal(a.colorSeed,b.colorSeed);
  exposed.opened[0].prize.value=-1;assert.notEqual(r.opened[0].prize.value,-1);assert.equal(publicChoiceRound(null),null);
@@ -161,6 +206,6 @@ test('tampering with fixed gifts, final cash, bounds, queues or Encore is reject
  for(const alter of [
   r=>{r.pool[cell].prize.value++;},r=>{r.assignments[cell].prize.value++;},r=>{r.pool[r.finalCell].prize.baseCents++;},
   r=>{r.proof.upperCents++;},r=>{r.band.max++;},r=>{r.cashCents++;},r=>{r.encoreCount++;},
-  r=>{r.chainQueue=[r.finalCell];r.chainRemaining=1;},r=>{r.finalPending=true;},r=>{r.version=2;},
+  r=>{r.earlyBonusCount++;},r=>{r.chainQueue=[r.finalCell];r.chainRemaining=1;},r=>{r.finalPending=true;},r=>{r.version=3;},
  ]){const r=copy(initial);alter(r);const changed=copy(r);assert.throws(()=>openChoice(r,cell,101));assert.deepEqual(r,changed);}
 });

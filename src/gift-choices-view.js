@@ -14,9 +14,9 @@ import {varietySuspenseMotion,varietyPayoffMotion} from './gift-variety-reveal-m
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
-/** Encore has its own committed beat after the ordinary reward has cleared. */
+/** Post-collection bonuses share a saved beat after the ordinary reward clears. */
 export function choicesEncoreAt(shot){
- if(!shot||!(Number(shot.encoreGranted)>0||['encore','capacity'].includes(shot.growthReason)))return null;
+ if(!shot||!(Number(shot.encoreGranted)>0||Number(shot.earlyBonusGranted)>0||['encore','capacity'].includes(shot.growthReason)))return null;
  return Number.isFinite(shot.encoreAt)?shot.encoreAt:Number.isFinite(shot.revealAt)?shot.revealAt+1180:null;
 }
 
@@ -28,16 +28,16 @@ export function choicesBoardPresentation(round,flight,time,{reduced=false}={}){
  const active=!!shot&&time<shot.finishAt;
  const unrevealed=active&&time<shot.revealAt;
  const prior=shot?.beforeRound;
- const encoreAt=choicesEncoreAt(shot),granted=Math.max(0,Number(shot?.encoreGranted)||0);
+ const encoreAt=choicesEncoreAt(shot),granted=Math.max(0,Number(shot?.encoreGranted)||0),birthdayGranted=Math.max(0,Number(shot?.earlyBonusGranted)||0);
  const waiting=encoreAt!==null&&time<encoreAt;
  const delayedGrowth=encoreAt!==null&&['encore','capacity'].includes(shot.growthReason);
  const layoutFlight=delayedGrowth?{...shot,revealAt:encoreAt}:shot;
- const layout=varietyBoardMotion(round,layoutFlight,time,{reduced});
+ const layout=varietyBoardMotion(round,layoutFlight,time,{reduced,maxDimension:6});
  const opened=new Map(history.filter(item=>item.cell&&(!Number.isFinite(item.revealAt)||time>=item.revealAt)).map(item=>[item.cell,item]));
  // The controller may send the just-committed flight before history is refreshed.
  if(shot&&time>=shot.revealAt)opened.set(shot.cell,shot);
  if(unrevealed)opened.delete(shot.cell);
- const remaining=unrevealed?Number(prior?.remaining??shot.remainingBefore??round?.remaining??0):Math.max(0,Number(round?.remaining??0)-(waiting?granted:0));
+ const remaining=unrevealed?Number(prior?.remaining??shot.remainingBefore??round?.remaining??0):Math.max(0,Number(round?.remaining??0)-(waiting?granted+birthdayGranted:0));
  const queue=[...(unrevealed?(prior?.chainQueue??shot.chainQueueBefore??[]):round?.chainQueue??[])].filter(cell=>!opened.has(cell));
  const chainRemaining=Number(unrevealed?(prior?.chainRemaining??shot.chainRemainingBefore??queue.length):(round?.chainRemaining??queue.length));
  const pending=unrevealed?(prior?.nextCashMultiplier??shot.nextCashMultiplierBefore??1):(round?.nextCashMultiplier??1);
@@ -45,7 +45,15 @@ export function choicesBoardPresentation(round,flight,time,{reduced=false}={}){
   flight:shot,active,unrevealed,remaining,queue,chainRemaining,pending,
   finalCell:round?.finalCell??null,
   finalPending:!!(unrevealed?(prior?.finalPending??shot.finalPendingBefore??false):round?.finalPending),
-  encore:{at:encoreAt,granted,waiting,active:encoreAt!==null&&time>=encoreAt&&active,growth:delayedGrowth}};
+  encore:{at:encoreAt,granted,birthdayGranted,waiting,active:encoreAt!==null&&time>=encoreAt&&active,growth:delayedGrowth}};
+}
+
+/** Footer copy exists only once the committed post-collection beat is visible. */
+export function choicesContinuationCopy(continuation){
+ if(!continuation?.active)return null;
+ const {granted=0,birthdayGranted=0}=continuation;
+ if(birthdayGranted)return {label:'BIRTHDAY BONUS',title:'+'+birthdayGranted+' extra '+(birthdayGranted===1?'pick':'picks'),detail:'Keep your total. Keep unwrapping.',color:'#ffd2e3'};
+ return {label:granted?'ENCORE':'MORE TO UNWRAP',title:granted?'+'+granted+' more '+(granted===1?'pick':'picks'):'More presents!',detail:granted?'Keep your total. Keep unwrapping.':'Your next picks are ready',color:'#ffe3a5'};
 }
 
 export function choicesBonusLabel(shot,{unrevealed=false}={}){
@@ -137,8 +145,11 @@ export function createChoicesView(root,{onPick=()=>{}}={}){
   const cellPoint=cell=>{const [r,c]=String(cell).split(':').map(Number);if(!Number.isInteger(r)||!Number.isInteger(c)||r<0||c<0||r>=rows||c>=cols)return null;const p=varietyBoardCell(r,c,rows,cols,layout);return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7-p.height*.24*p.sy+p.y};};
   const bonusFlight=active?flight:null;
   let bonus=varietyBonusMotion(bonusFlight,now,{rows,cols,reduced:reduced.matches,cellPoint});
-  const suspense=varietySuspenseMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
-  const payoff=varietyPayoffMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches});
+  // Six-cell boards retain the smallest shared particles without changing the
+  // original preview's supported dimensions or motion defaults.
+  const glintOptions={rows:Math.min(rows,5),cols:Math.min(cols,5),reduced:reduced.matches};
+  const suspense=varietySuspenseMotion(active?flight:null,now,glintOptions);
+  const payoff=varietyPayoffMotion(active?flight:null,now,glintOptions);
   stage.dataset.suspense=String(suspense.active);
   board.style.setProperty('--vg-cols',cols);board.style.setProperty('--vg-rows',rows);
   board.style.opacity=String(ending.boardOpacity);
@@ -191,11 +202,11 @@ export function createChoicesView(root,{onPick=()=>{}}={}){
   const last=varietyPresentationShot((round.opened??[]).at(-1));
   const afterEncore=encore.at!==null&&now>=encore.at;
   const announcement=afterEncore?null:active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
-  const encoreCopy=encore.active?{title:encore.granted?'+'+encore.granted+' more '+(encore.granted===1?'pick':'picks'):'More presents!',detail:encore.granted?'Keep your total. Keep unwrapping.':'Your next picks are ready',color:'#ffe3a5'}:null;
+  const encoreCopy=choicesContinuationCopy(encore);
   const copy=encoreCopy??(announcement?choicesReward(announcement):null);
   const finalOpening=active&&flight.cell===presentation.finalCell;
   const finalReady=!active&&!finished&&presentation.finalPending;
-  $('.vg-bar-label').textContent=encoreCopy?(encore.granted?'ENCORE':'MORE TO UNWRAP'):copy?(finalOpening?'FINAL GIFT':announcement.automatic?choicesBonusLabel(announcement):announcement.prize.kind==='multiply'?'TOTAL BOOST':announcement.prize.kind==='chain'?(copy.cell==='Ready'?'PICKS READY':'BONUS PRESENTS UNLOCKED'):choicesBonusLabel(announcement)):finalOpening||finalReady?'FINAL GIFT':active&&flight.automatic?choicesBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'FAITH’S PRESENTS';
+  $('.vg-bar-label').textContent=encoreCopy?encoreCopy.label:copy?(finalOpening?'FINAL GIFT':announcement.automatic?choicesBonusLabel(announcement):announcement.prize.kind==='multiply'?'TOTAL BOOST':announcement.prize.kind==='chain'?(copy.cell==='Ready'?'PICKS READY':'BONUS PRESENTS UNLOCKED'):choicesBonusLabel(announcement)):finalOpening||finalReady?'FINAL GIFT':active&&flight.automatic?choicesBonusLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'FAITH’S PRESENTS';
   $('.vg-bar-title').textContent=copy?.title??(finalReady?'One last surprise…':active?(finalOpening?'Your final surprise…':flight.automatic?'A bonus surprise…':'Unwrapping…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!finalReady&&!!round.viewer&&round.viewer.length>20;
@@ -240,7 +251,7 @@ export function createChoicesView(root,{onPick=()=>{}}={}){
    $('.vg-finale>p').textContent=money(round.cashCents)+' collected'+(cents(round.multiplier)>1n?' × '+round.multiplier:'')+' · '+round.opened.length+' presents opened';
   }
   root.dataset.phase=finished?'total':encore.active?'encore':active?'unwrapping':finalReady?'final':chainRemaining>0?'chain':'ready';
-  root.dataset.boardId=presentation.identity;root.dataset.encore=String(encore.active);root.dataset.chainRemaining=String(chainRemaining);
+  root.dataset.boardId=presentation.identity;root.dataset.encore=String(encore.active);root.dataset.birthdayBonus=String(encore.active&&encore.birthdayGranted>0);root.dataset.chainRemaining=String(chainRemaining);
   root.dataset.displayedTotal=String(bank);root.dataset.rows=String(rows);root.dataset.cols=String(cols);
   if(active||layout.active||ending.active||announcement)raf=requestAnimationFrame(render);
  }

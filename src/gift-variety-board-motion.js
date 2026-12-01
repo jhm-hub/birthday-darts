@@ -4,7 +4,7 @@ import {giftIntroCell,giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_MS,GIFT_INTRO
 const WIDTH=396,HEIGHT=326,ORIGINAL_HEIGHT=314;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
-const dimension=(value,fallback=3)=>Number.isInteger(value)&&value>=3&&value<=5?value:fallback;
+const dimension=(value,fallback=3,maxDimension=5)=>Number.isInteger(value)&&value>=3&&value<=maxDimension?value:fallback;
 export const VARIETY_BOARD_REFLOW_MS=260;
 export const VARIETY_BOARD_EXPANSION_MS=BONUS_MOTION_MS;
 export const VARIETY_INTRO_CONTACTS=Object.freeze({
@@ -13,12 +13,13 @@ export const VARIETY_INTRO_CONTACTS=Object.freeze({
  end:GIFT_INTRO_MS,
 });
 
-function expansionDimensions(flight,round){
+function expansionDimensions(flight,round,maxDimension=5){
  if(!flight)return null;
- const fromRows=dimension(flight.rowsBefore??flight.beforeRound?.rows,dimension(round?.rows));
- const fromCols=dimension(flight.colsBefore??flight.beforeRound?.cols,dimension(round?.cols));
- const rows=dimension(flight.rowsAfter,dimension(round?.rows,fromRows));
- const cols=dimension(flight.colsAfter,dimension(round?.cols,fromCols));
+ const size=(value,fallback)=>dimension(value,fallback,maxDimension);
+ const fromRows=size(flight.rowsBefore??flight.beforeRound?.rows,size(round?.rows));
+ const fromCols=size(flight.colsBefore??flight.beforeRound?.cols,size(round?.cols));
+ const rows=size(flight.rowsAfter,size(round?.rows,fromRows));
+ const cols=size(flight.colsAfter,size(round?.cols,fromCols));
  return {fromRows,fromCols,rows,cols};
 }
 
@@ -45,24 +46,25 @@ function expansionLayout(dimensions){
 }
 
 /** Milliseconds after revealAt, derived from the same arrival poses as the art. */
-export function varietyExpansionContactTimes(flight){
- const layout=expansionLayout(expansionDimensions(flight));
+export function varietyExpansionContactTimes(flight,{maxDimension=5}={}){
+ const layout=expansionLayout(expansionDimensions(flight,undefined,maxDimension===6?6:5));
  if(!layout)return null;
  const delays=layout.arrivals.map(cell=>cell.delay),contact=.44*GIFT_ARRIVAL_MS;
  return {first:Math.round(Math.min(...delays)+contact),last:Math.round(Math.max(...delays)+contact)};
 }
 
-/** The caller can use rows/cols directly: future board growth stays concealed. */
-export function varietyBoardMotion(round,flight,time,{reduced=false}={}){
- const idle={intro:null,expansion:null,active:false,rows:dimension(round?.rows),cols:dimension(round?.cols),unrevealed:false};
+/** Future growth stays concealed; only the Choice Lab opts into a sixth edge. */
+export function varietyBoardMotion(round,flight,time,{reduced=false,maxDimension=5}={}){
+ const limit=maxDimension===6?6:5,size=(value,fallback)=>dimension(value,fallback,limit);
+ const idle={intro:null,expansion:null,active:false,rows:size(round?.rows),cols:size(round?.cols),unrevealed:false};
  if(!round||!Number.isFinite(time))return idle;
- const dimensions=expansionDimensions(flight,round),revealAt=flight?.revealAt;
+ const dimensions=expansionDimensions(flight,round,limit),revealAt=flight?.revealAt;
  const hasReveal=Number.isFinite(revealAt),unrevealed=!!flight&&hasReveal&&time<revealAt;
  const rows=unrevealed?dimensions.fromRows:dimensions?.rows??idle.rows;
  const cols=unrevealed?dimensions.fromCols:dimensions?.cols??idle.cols;
  const introAge=time-round.startedAt,first=round.opened?.[0];
  const intro=!reduced&&round.completedAt==null&&Number.isFinite(introAge)&&introAge>=0&&introAge<GIFT_INTRO_MS?{
-  age:introAge,rows:dimension(first?.rowsBefore,rows),cols:dimension(first?.colsBefore,cols),
+  age:introAge,rows:size(first?.rowsBefore,rows),cols:size(first?.colsBefore,cols),
   selected:flight?.cell??first?.cell??null,
  }:null;
  const age=time-revealAt,layout=!unrevealed&&hasReveal?expansionLayout(dimensions):null;

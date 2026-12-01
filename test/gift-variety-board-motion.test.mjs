@@ -121,3 +121,46 @@ test('reloaded snapshots resume the same absolute time without mutation or a res
  assert.deepEqual(varietyExpansionContactTimes(event),{first:349,last:629});
  assert.deepEqual(varietyExpansionContactTimes(flight(3,3,4,3)),{first:349,last:469});
 });
+
+
+test('a sixth edge is opt-in and leaves the original five-cell defaults unchanged',()=>{
+ const r=round(6,6),event=flight(5,5,6,6);
+ const priorDefault=varietyBoardMotion(r,event,revealAt-1);
+ assert.equal(priorDefault.rows,5);assert.equal(priorDefault.cols,5);
+ const afterDefault=varietyBoardMotion(r,event,revealAt);
+ assert.equal(afterDefault.rows,5);assert.equal(afterDefault.cols,5);assert.equal(afterDefault.expansion,null);
+ assert.equal(varietyExpansionContactTimes(event),null);
+ const optional=varietyBoardMotion(r,event,revealAt,{maxDimension:6});
+ assert.equal(optional.rows,6);assert.equal(optional.cols,6);assert.equal(optional.expansion.arrivals.length,11);
+ assert.deepEqual(varietyExpansionContactTimes(event,{maxDimension:6}),{first:349,last:629});
+ assert.equal(varietyBoardMotion(r,event,revealAt,{maxDimension:7}).expansion,null);
+});
+
+test('five-to-six edge growth stays continuous, bounded and fully settled within its hold',()=>{
+ const options={maxDimension:6};
+ for(const [fromRows,fromCols,rows,cols]of [[5,5,6,5],[5,5,5,6],[5,5,6,6],[5,6,6,6],[6,5,6,6]]){
+  const r=round(rows,cols),event=flight(fromRows,fromCols,rows,cols),saved=JSON.stringify({r,event});
+  const before=varietyBoardMotion(r,event,revealAt-1,options),start=varietyBoardMotion(r,event,revealAt,options);
+  for(let row=0;row<fromRows;row++)for(let col=0;col<fromCols;col++){
+   const a=varietyBoardCell(row,col,rows,cols,before),b=varietyBoardCell(row,col,rows,cols,start);
+   for(const key of ['left','top','width','height','sx','sy','x','y','opacity'])close(a[key],b[key]);
+  }
+  for(let age=0;age<=1000;age+=10){
+   const motion=varietyBoardMotion(r,event,revealAt+age,options);
+   const restored=JSON.parse(saved);
+   assert.deepEqual(varietyBoardMotion(restored.r,restored.event,revealAt+age,options),motion);
+   for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+    const p=varietyBoardCell(row,col,rows,cols,motion),scale=315/420;
+    assert.ok(p.opacity>=0&&p.opacity<=1);assert.ok(p.sx>=.7&&p.sx<=1.036);assert.ok(p.sy>=.66&&p.sy<=1.066);
+    const left=(12+p.left+p.x+p.width*.5*(1-p.sx))*scale,top=(16+p.top+p.y+p.height*.7*(1-p.sy))*scale;
+    assert.ok(left>=0&&left+p.width*p.sx*scale<=315);
+    assert.ok(top>=0&&top+p.height*p.sy*scale<(460-12-91)*scale);
+   }
+  }
+  const ended=varietyBoardMotion(r,event,revealAt+1000,options);
+  assert.equal(ended.active,false);
+  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++)assert.deepEqual(varietyBoardCell(row,col,rows,cols,ended),resting(row,col,rows,cols));
+  const reduced=varietyBoardMotion(r,event,revealAt,{...options,reduced:true});
+  assert.equal(reduced.rows,rows);assert.equal(reduced.cols,cols);assert.equal(reduced.expansion,null);
+ }
+});

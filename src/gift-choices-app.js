@@ -8,8 +8,8 @@ import {randomInt,randomUUID} from './random.js';
 
 // This lab owns its storage. It never imports the live editor or OBS stores.
 const PREFS='faith-presents-choices-preferences-v1';
-// Keep the earlier fresh-pile save intact; its repeated cell IDs cannot be migrated.
-const SESSION='faith-presents-persistent-round-v3';
+// Keep earlier prototype saves intact; the new board has its own committed pool.
+const SESSION='faith-presents-persistent-round-v4';
 const $=selector=>document.querySelector(selector);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:cents%100?2:0}).format(cents/100);
 let prefs={rangeId:'range1',viewer:'',volume:35,background:'dark'};
@@ -89,7 +89,7 @@ function render(){
  const history=$('#choices-history');history.replaceChildren();
  for(const shot of (round?.opened??[]).filter(shot=>shot.id!==flight?.id||Date.now()>=flight.revealAt).slice(-8).reverse()){
   const li=document.createElement('li'),label=document.createElement('span'),amount=document.createElement('strong');
-  label.textContent=(shot.finalGift?'Final gift · ':shot.automatic?'Chain '+shot.chainIndex+' · ':'')+prizeText(shot.prize)+(shot.encoreGranted&&Date.now()>=(shot.encoreAt??Infinity)?' · Encore +'+shot.encoreGranted:'');
+  label.textContent=(shot.finalGift?'Final gift · ':shot.automatic?'Chain '+shot.chainIndex+' · ':'')+prizeText(shot.prize)+(shot.earlyBonusGranted&&Date.now()>=(shot.encoreAt??Infinity)?' · Birthday bonus +'+shot.earlyBonusGranted:shot.encoreGranted&&Date.now()>=(shot.encoreAt??Infinity)?' · Encore +'+shot.encoreGranted:'');
   amount.textContent=money(shot.totalAfter);li.append(label,amount);history.append(li);
  }
  $('#choices-view').dataset.auto=String(autoplay);
@@ -130,7 +130,7 @@ function beginPick(cell=null){
   // Anticipation depends on the pile/cascade, never on its hidden outcome.
   const revealMs=shot.finalGift?1400:shot.automatic?880:1100+(shot.index%3)*90;
   const readMs=shot.prize.kind==='cash'?1180:shot.prize.kind==='coal'?1120:1440;
-  const continuation=shot.encoreGranted>0||shot.growthReason==='capacity';
+  const continuation=shot.earlyBonusGranted>0||shot.encoreGranted>0||shot.growthReason==='capacity';
   Object.assign(shot,{startAt:at,revealAt:at+revealMs,finishAt:at+revealMs+readMs+(continuation?1000:0),opening:shot.index===0&&at-round.startedAt<620});
   if(continuation)shot.encoreAt=shot.revealAt+readMs;
   const exposed=project(round).opened.at(-1);
@@ -204,7 +204,7 @@ const timer=setInterval(()=>{
   }
   if(Number.isFinite(flight.encoreAt)&&now>=flight.encoreAt&&encorePlayed!==flight.id){
    encorePlayed=flight.id;if(now<flight.finishAt)audio.encore(flight,{elapsedMs:now-flight.encoreAt});
-   render();message(flight.encoreGranted?'Encore! '+flight.encoreGranted+' more '+(flight.encoreGranted===1?'pick':'picks')+' on this board.':'More presents join the edge of your board.');
+   render();message(flight.earlyBonusGranted?'Birthday bonus! One extra pick on this board.':flight.encoreGranted?'Encore! '+flight.encoreGranted+' more '+(flight.encoreGranted===1?'pick':'picks')+' on this board.':'More presents join the edge of your board.');
   }
   if(now>=flight.finishAt){
    const finished=flight;if(now-finished.finishAt>=500)audio.stop();flight=null;

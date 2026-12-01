@@ -10,7 +10,7 @@ export const CHOICE_RANGES=Object.freeze([
  {id:'range4',name:'Game 4',min:2500,max:10000},
  {id:'fixed90-150',name:'$90–$150',min:90,max:150},
 ].map(Object.freeze));
-const FINAL_CELL='2:2',GRANTS=new Set(['chain','extra','row','column']);
+const FINAL_CELL='4:4',GRANTS=new Set(['chain','extra','row','column']);
 const clone=value=>JSON.parse(JSON.stringify(value));
 const int=Number.isSafeInteger;
 const stamp=now=>{if(!int(now)||now<0)throw Error('Use a valid round time.');return now;};
@@ -20,47 +20,45 @@ function seeded(text){let v=hash(text);return n=>{let t=v+=0x6D2B79F5;t=Math.imu
 function shuffle(items,draw){items=[...items];for(let i=items.length-1;i>0;i--){const j=draw(i+1);[items[i],items[j]]=[items[j],items[i]];}return items;}
 function weighted(items,draw,weight){let slot=draw(items.reduce((s,v)=>s+weight(v),0));for(const item of items){slot-=weight(item);if(slot<0)return item;}return items.at(-1);}
 const cells=(rows,cols)=>Array.from({length:rows*cols},(_,i)=>`${Math.floor(i/cols)}:${i%cols}`);
-const factors=[];
+const factors=[{values:[],product:1}];
 function factorLists(values=[],first=0){if(values.length)factors.push({values,product:values.reduce((a,b)=>a*b,1)});if(values.length===4)return;for(let i=first;i<3;i++)factorLists([...values,[2,4,6][i]],i);}
 factorLists();
 
 function preparePool(range,seed,band){
- const draw=seeded(seed+'|sealed-pool-v3'),tier=range.max<=150?0:range.max<=1000?1:range.max<=2500?2:3;
- const shapes=[[[3,3],[3,4],[4,3],[4,4],[4,5],[5,4]],[[3,4],[4,3],[4,4],[4,5],[5,4]],[[4,4],[4,5],[5,4],[5,5]],[[4,4],[4,5],[5,4],[5,5]]][tier];
+ const draw=seeded(seed+'|sealed-pool-v4'),shapes=[[6,6],[5,6],[6,5],[5,5]];
  const options=[];
  for(const [rows,cols]of shapes)for(const f of factors)for(let extras=0;extras<=2;extras++)for(let coal=0;coal<=1;coal++){
-  if(rows*cols===9&&(extras||coal))continue;
-  const cashCount=rows*cols-6-extras-coal;if(cashCount<3)continue;
+  const bonusCount=Math.round(rows*cols*.35)+extras-1,cashCount=rows*cols-bonusCount-coal;if(cashCount<3)continue;
   const low=Math.max(cashCount,Math.ceil(band.min/f.product));
   // With one Double, extra cash is at most the largest fixed cash gift.
   // Balanced cards fit iff S + ceil(S/cashCount) <= floor(ceiling/product).
   const allowance=Math.floor(band.max/f.product),high=Math.min(cashCount*25,Math.floor(allowance*cashCount/(cashCount+1)));
-  if(low<=high)options.push({rows,cols,f,extras,coal,cashCount,low,high,allowance});
+  if(low<=high)options.push({rows,cols,f,bonusCount,coal,cashCount,low,high,allowance});
  }
  if(!options.length)throw Error('This range cannot fund a safe persistent board.');
- const mean=o=>(o.low+o.high)/(2*o.cashCount),floor=Math.min(4,Math.max(...options.map(mean))*.7);
- const chosen=weighted(options.filter(o=>mean(o)>=floor),draw,o=>Math.max(1,Math.round(100/(1+(mean(o)-9)**2))));
- const {rows,cols,f,extras,coal,cashCount,low,high,allowance}=chosen;
+ const spacious=options.some(o=>o.rows===6&&o.cols===6)?options.filter(o=>o.rows===6&&o.cols===6):options;
+ const mean=o=>(o.low+o.high)/(2*o.cashCount),floor=Math.min(4,Math.max(...spacious.map(mean))*.7);
+ const chosen=weighted(spacious.filter(o=>mean(o)>=floor),draw,o=>Math.max(1,Math.round(100/(1+(mean(o)-9)**2))));
+ const {rows,cols,f,bonusCount,coal,cashCount,low,high,allowance}=chosen;
  // Leave headroom for different selections while letting a round finish before
- // the complete pool is opened. The selected quarter owns the lower-half bias.
+ // the complete pool is opened. The selected half owns the lower-half bias.
  const span=high-low,sum=low+Math.floor(span*(.55+.45*draw(10001)/10000));
  const cap=Math.min(25,allowance-sum),cash=Array(cashCount).fill(Math.floor(sum/cashCount));
  for(let i=0;i<sum%cashCount;i++)cash[i]++;
  for(let i=0;i<cashCount*3;i++){const a=draw(cashCount),b=draw(cashCount);if(a!==b&&cash[a]>1&&cash[b]<cap){cash[a]--;cash[b]++;}}
  const finalValue=Math.max(...cash);cash.splice(cash.indexOf(finalValue),1);
  const cashPrize=value=>({kind:'cash',value,baseCents:value*100});
- const initialCash=shuffle(cash,draw).slice(0,2);for(const value of initialCash)cash.splice(cash.indexOf(value),1);
  const bonuses=[...shuffle(f.values,draw).map(value=>({kind:'multiply',value})),{kind:'double',value:2},{kind:'chain',value:2}];
- const growthKinds=[];for(let i=0;i<rows-3;i++)growthKinds.push('row');for(let i=0;i<cols-3;i++)growthKinds.push('column');
- function bonus(){const kind=growthKinds.length&&draw(100)<65?growthKinds.splice(draw(growthKinds.length),1)[0]:draw(100)<35?'chain':'extra';return {kind,value:kind==='chain'?2:kind==='extra'?(draw(2)?3:1):1};}
- while(bonuses.length<6)bonuses.push(bonus());
- const initialPrizes=shuffle([...initialCash.map(cashPrize),...bonuses],draw),future=[...cash.map(cashPrize)];
- for(let i=0;i<extras;i++)future.push(bonus());if(coal)future.push({kind:'coal',value:0});
- const futurePrizes=shuffle(future,draw),pool={};
+ const growthKinds=[];for(let i=0;i<rows-5;i++)growthKinds.push('row');for(let i=0;i<cols-5;i++)growthKinds.push('column');
+ function bonus(){const kind=growthKinds.length?growthKinds.splice(draw(growthKinds.length),1)[0]:draw(100)<18?'chain':'extra';return {kind,value:kind==='chain'?2:kind==='extra'?(draw(100)<10?3:1):1};}
+ while(bonuses.length<bonusCount)bonuses.push(bonus());if(coal)bonuses.push({kind:'coal',value:0});
+ // Every regular position has the same placement rules. There is no hidden
+ // concentration of bonuses in the old 3×3 area.
+ const regularPrizes=shuffle([...cash.map(cashPrize),...bonuses],draw),pool={};
  for(const cell of cells(rows,cols)){
-  const [row,col]=cell.split(':').map(Number),prize=cell===FINAL_CELL?cashPrize(finalValue):row<3&&col<3?initialPrizes.shift():futurePrizes.shift();
+  const prize=cell===FINAL_CELL?cashPrize(finalValue):regularPrizes.shift();
   if(!prize)throw Error('The sealed pool does not match its dimensions.');
-  pool[cell]={prize,token:hash(seed+'|fixed-gift|'+cell).toString(16)};
+  pool[cell]={prize,token:hash(seed+'|fixed-gift-v4|'+cell).toString(16)};
  }
  const maxCash=Math.max(...Object.values(pool).filter(a=>a.prize.kind==='cash').map(a=>a.prize.baseCents));
  const proof={cashBaseCents:sum*100,multiplier:f.product,doubleAllowanceCents:maxCash,lowerCents:sum*100*f.product,upperCents:(sum*100+maxCash)*f.product};
@@ -73,13 +71,13 @@ export function startChoiceRound({rangeId='range1',viewer='',now=Date.now(),seed
  if(typeof viewer!=='string'||viewer.trim().length>32)throw Error('Keep viewer names to 32 characters.');stamp(now);
  if(seed===undefined){const n=draw(4294967296);if(!int(n)||n<0||n>=4294967296)throw Error('The random source returned an invalid result.');seed=randomUUID()+'-'+n;}
  for(const value of [seed,visualSeed])if(typeof value!=='string'||!value.length||value.length>100)throw Error('Use a valid round identity.');
- const random=seeded(seed+'|rules-v3'),slot=random(16),quarter=slot<7?0:slot<12?1:slot<15?2:3,span=(range.max-range.min)/4;
- // The narrow90–150mode keeps Game1's pacing family by funding a half,
- // rather than forcing a nearly complete board to fit a fifteen-dollar quarter.
- const band=range.id==='fixed90-150'?(slot<12?{min:90,max:120}:{min:121,max:150}):{min:quarter?Math.floor(range.min+span*quarter)+1:range.min,max:Math.floor(range.min+span*(quarter+1))};
+ const random=seeded(seed+'|rules-v4'),mid=Math.floor((range.min+range.max)/2);
+ // A 75/25 split preserves the requested lower-half bias without forcing a
+ // larger gift board into an unnecessarily narrow payout quarter.
+ const band=random(16)<12?{min:range.min,max:mid}:{min:mid+1,max:range.max};
  const prepared=preparePool(range,seed,band);
- return {version:3,id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,band,...prepared,assignments:clone(prepared.pool),startedAt:now,completedAt:null,
-  rows:3,cols:3,remaining:3,allocated:3,cashCents:0,multiplier:1,nextCashMultiplier:1,bonusSeen:false,coalCount:0,encoreCount:0,
+ return {version:4,id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,band,...prepared,assignments:clone(prepared.pool),startedAt:now,completedAt:null,
+  rows:5,cols:5,remaining:3,allocated:3,cashCents:0,multiplier:1,nextCashMultiplier:1,bonusSeen:false,coalCount:0,encoreCount:0,earlyBonusCount:0,
   chainRemaining:0,chainIndex:0,chainCount:0,chainQueue:[],opened:[],route:[],pileIndex:0,pileId:'board-'+hash(visualSeed+'|board').toString(16),colorSeed:'colors-'+hash(visualSeed+'|colors').toString(16),finalCell:FINAL_CELL,finalPending:false};
 }
 function visibleRegular(r){return Object.keys(r.assignments).filter(cell=>{const [row,col]=cell.split(':').map(Number);return cell!==r.finalCell&&row<r.rows&&col<r.cols;}).sort();}
@@ -110,7 +108,7 @@ function applyChoice(r,cell,now,id){
  else if(p.kind==='double'){if(r.nextCashMultiplier!==1)throw Error('A Double is already charged.');r.nextCashMultiplier=2;}
  else if(p.kind==='coal')r.coalCount++;
  if(!['cash','coal'].includes(p.kind))r.bonusSeen=true;
- let granted=0,encoreGranted=0,growthReason='';const unused=unopenedRegular(r).length;
+ let granted=0,encoreGranted=0,earlyBonusGranted=0,earlyBonusReason='',growthReason='';const unused=unopenedRegular(r).length;
  if(GRANTS.has(p.kind)&&!finalGift){
   granted=Math.min(p.value,Math.max(0,unused-r.remaining));p.granted=granted;r.remaining+=granted;r.allocated+=granted;
   if(p.kind==='row'&&r.rows<r.poolRows){r.rows++;growthReason='row';}
@@ -127,6 +125,12 @@ function applyChoice(r,cell,now,id){
    }
    r.chainCount+=granted;
   }
+ }
+ // A separate, visible third-pick reward keeps the early-bonus promise without
+ // swapping the contents of the third gift or flooding the board with bonuses.
+ if(!finalGift&&r.opened.length===2&&!r.bonusSeen){
+  earlyBonusGranted=Math.min(1,Math.max(0,unused-r.remaining));
+  if(earlyBonusGranted){r.remaining+=earlyBonusGranted;r.allocated+=earlyBonusGranted;r.bonusSeen=true;r.earlyBonusCount++;earlyBonusReason='third-pick';}
  }
  if(finalGift){
   r.finalPending=false;r.remaining=0;r.chainQueue=[];r.completedAt=now;
@@ -148,17 +152,17 @@ function applyChoice(r,cell,now,id){
  if(r.chainRemaining>r.remaining||total(r)<before.cashCents*before.multiplier||total(r)>r.band.max*100)throw Error('The committed gifts exceeded their accounting bounds.');
  const shot={id,cell,pileId:r.pileId,pileIndex:0,pileBefore,choiceToken:assignment.token,index:r.opened.length,prize:p,committedPrize,openedAt:now,automatic,finalGift,
   finalPendingBefore:before.finalPending,finalPendingAfter:r.finalPending,finalQueued:!before.finalPending&&r.finalPending,
-  granted,encoreGranted,growthReason,chainIndex:automatic&&!finalGift?r.chainIndex:0,chainCount:r.chainCount,chainRemainingBefore:before.chainRemaining,chainRemainingAfter:r.chainRemaining,
+  granted,encoreGranted,earlyBonusGranted,earlyBonusReason,growthReason,chainIndex:automatic&&!finalGift?r.chainIndex:0,chainCount:r.chainCount,chainRemainingBefore:before.chainRemaining,chainRemainingAfter:r.chainRemaining,
   cashCentsBefore:before.cashCents,cashCentsAfter:r.cashCents,totalBefore:before.cashCents*before.multiplier,totalAfter:total(r),multiplierBefore:before.multiplier,multiplierAfter:r.multiplier,nextCashMultiplierBefore:before.nextCashMultiplier,nextCashMultiplierAfter:r.nextCashMultiplier,
   rowsBefore:before.rows,rowsAfter:r.rows,colsBefore:before.cols,colsAfter:r.cols,remainingBefore:before.remaining,remainingAfter:r.remaining,allocatedBefore:before.allocated,allocatedAfter:r.allocated,
   chainQueueBefore:before.chainQueue,chainQueueAfter:[...r.chainQueue],pileIdAfter:r.pileId,pileIndexAfter:0};
  r.opened.push(shot);return shot;
 }
 
-const STATE_FIELDS=['cashCents','multiplier','nextCashMultiplier','remaining','allocated','bonusSeen','coalCount','encoreCount','chainRemaining','chainIndex','chainCount','rows','cols','completedAt','pileId','pileIndex','finalCell','finalPending'];
-const SHOT_FIELDS=['id','cell','pileId','pileIndex','choiceToken','index','openedAt','automatic','finalGift','finalPendingBefore','finalPendingAfter','finalQueued','granted','encoreGranted','growthReason','chainIndex','chainCount','chainRemainingBefore','chainRemainingAfter','cashCentsBefore','cashCentsAfter','totalBefore','totalAfter','multiplierBefore','multiplierAfter','nextCashMultiplierBefore','nextCashMultiplierAfter','rowsBefore','rowsAfter','colsBefore','colsAfter','remainingBefore','remainingAfter','allocatedBefore','allocatedAfter','pileIdAfter','pileIndexAfter'];
+const STATE_FIELDS=['cashCents','multiplier','nextCashMultiplier','remaining','allocated','bonusSeen','coalCount','encoreCount','earlyBonusCount','chainRemaining','chainIndex','chainCount','rows','cols','completedAt','pileId','pileIndex','finalCell','finalPending'];
+const SHOT_FIELDS=['id','cell','pileId','pileIndex','choiceToken','index','openedAt','automatic','finalGift','finalPendingBefore','finalPendingAfter','finalQueued','granted','encoreGranted','earlyBonusGranted','earlyBonusReason','growthReason','chainIndex','chainCount','chainRemainingBefore','chainRemainingAfter','cashCentsBefore','cashCentsAfter','totalBefore','totalAfter','multiplierBefore','multiplierAfter','nextCashMultiplierBefore','nextCashMultiplierAfter','rowsBefore','rowsAfter','colsBefore','colsAfter','remainingBefore','remainingAfter','allocatedBefore','allocatedAfter','pileIdAfter','pileIndexAfter'];
 export function validateChoiceRound(r){
- if(!r||r.version!==3||typeof r.id!=='string'||!r.id||!Array.isArray(r.opened)||r.opened.length>25||!Array.isArray(r.route))throw Error('This saved persistent board is invalid.');
+ if(!r||r.version!==4||typeof r.id!=='string'||!r.id||!Array.isArray(r.opened)||r.opened.length>36||!Array.isArray(r.route))throw Error('This saved persistent board is invalid.');
  const simulation=startChoiceRound({rangeId:r.range?.id,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now:r.startedAt});
  for(const field of ['range','band','pool','poolRows','poolCols','proof','colorSeed'])if(JSON.stringify(r[field])!==JSON.stringify(simulation[field]))throw Error('The saved sealed pool changed.');
  let previous=r.startedAt;
@@ -181,6 +185,6 @@ export function replayChoiceRound(r,{now=Date.now()}={}){validateChoiceRound(r);
 export function publicChoiceRound(r){
  if(!r)return null;
  const opened=r.opened.map(shot=>{const clean={};for(const key of SHOT_FIELDS)if(key!=='choiceToken')clean[key]=shot[key];clean.prize=clone(shot.prize);clean.chainQueueBefore=[...shot.chainQueueBefore];clean.chainQueueAfter=[...shot.chainQueueAfter];return clean;});
- return {version:3,id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,cashCents:r.cashCents,multiplier:r.multiplier,nextCashMultiplier:r.nextCashMultiplier,
-  chainRemaining:r.chainRemaining,chainIndex:r.chainIndex,chainCount:r.chainCount,chainQueue:[...r.chainQueue],pileId:r.pileId,pileIndex:0,colorSeed:r.colorSeed,finalCell:r.finalCell,finalPending:r.finalPending,encoreCount:r.encoreCount,opened};
+ return {version:4,id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,cashCents:r.cashCents,multiplier:r.multiplier,nextCashMultiplier:r.nextCashMultiplier,
+  chainRemaining:r.chainRemaining,chainIndex:r.chainIndex,chainCount:r.chainCount,chainQueue:[...r.chainQueue],pileId:r.pileId,pileIndex:0,colorSeed:r.colorSeed,finalCell:r.finalCell,finalPending:r.finalPending,encoreCount:r.encoreCount,earlyBonusCount:r.earlyBonusCount,opened};
 }
