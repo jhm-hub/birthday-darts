@@ -1,6 +1,6 @@
 # Holiday Surprise demos
 
-Playable demo: https://jhm-hub.github.io/birthday-darts/gifts-holiday.html?v=holiday-v1&theme=ornaments
+Playable demo: https://jhm-hub.github.io/birthday-darts/gifts-holiday.html?v=holiday-openings-v2&theme=ornaments
 
 Choose a look, then click an object or **Watch a round**. The first visit opens a
 fresh 5×5 board. A range button starts a new hunt in that range. Theme buttons
@@ -39,3 +39,19 @@ Original concept references are preserved in
 `/Volumes/Clip Editing/FaithHQ/Holiday-Presents-Concepts-2026-11-28/`.
 Playable sprites are code-native SVGs using the existing pixel-art gift system
 and new ornament, stocking and globe layers; the concept PNGs are not game sprites.
+
+## Opening polish — December 2, 2026
+
+Ornaments now show a small clasp release and shaded inner rims as their shells
+part. Stockings compress and rebound as one connected piece of fabric, with a
+small follow-through at the toe. Snow globes retain a stationary base while a
+glass highlight and contained snow swirl lead into the prize.
+
+These material details follow the existing opening and prize clocks, including
+the shorter automatic Chain openings. The cash and bonus reveal times, total
+collection, sound schedule, reduced-motion setting, and round rules are unchanged.
+Theme changes and reloads resume the same animation position. The transparent
+420 × 460 stage and bottom-bar layout are unchanged.
+
+The first holiday release remains backed up at
+`presents-holiday-before-opening-polish-2026-12-02`.

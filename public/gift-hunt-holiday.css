@@ -34,18 +34,26 @@
 
 /* Transform only existing sprite groups. Variables come from the saved shot's
    absolute clock; switching skins or restoring a tab cannot replay an effect. */
-.vg-stage[data-holiday-object]:not([data-holiday-object="gift"]) .vg-cell>svg{transform:translateY(var(--holiday-body-y,0px)) rotate(var(--shake,0deg))}
+.vg-stage[data-theme="ornaments"] .vg-cell>svg{transform:translateY(var(--holiday-body-y,0px)) rotate(var(--shake,0deg))}
+.vg-stage:is([data-theme="stockings"],[data-theme="globes"]) .vg-cell>svg{transform:none}
 .vg-stage[data-theme="ornaments"] :is(.holiday-upper,.holiday-lower){transform-box:view-box;transform-origin:28px 35px;opacity:var(--holiday-halves-opacity,1)}
 .vg-stage[data-theme="ornaments"] .holiday-upper{transform:translateY(var(--holiday-upper-y,0px)) rotate(var(--holiday-upper-turn,0deg))}
 .vg-stage[data-theme="ornaments"] .holiday-lower{transform:translateY(var(--holiday-lower-y,0px)) rotate(var(--holiday-lower-turn,0deg))}
 .vg-stage[data-theme="ornaments"] .holiday-seam{opacity:var(--holiday-seam-opacity,1)}
 .vg-stage[data-theme="ornaments"] .holiday-glint{opacity:var(--holiday-glint-opacity,0)}
-.vg-stage[data-theme="stockings"] .holiday-body{transform-box:view-box;transform-origin:28px 50px;transform:scale(var(--holiday-body-sx,1),var(--holiday-body-sy,1))}
-.vg-stage[data-theme="stockings"] .holiday-cuff{transform-box:view-box;transform-origin:28px 14px;transform:translateY(var(--holiday-cuff-y,0px)) scale(var(--holiday-cuff-sx,1),var(--holiday-cuff-sy,1));opacity:var(--holiday-cuff-opacity,1)}
+.vg-stage[data-theme="ornaments"] .holiday-interior{opacity:var(--holiday-interior-opacity,0)}
+.vg-stage[data-theme="ornaments"] .holiday-inner-rim{opacity:var(--holiday-rim-opacity,0)}
+.vg-stage[data-theme="ornaments"] .holiday-latch{transform-box:view-box;transform-origin:28px 36px;transform:translateY(var(--holiday-latch-y,0px)) rotate(var(--holiday-latch-turn,0deg));opacity:var(--holiday-latch-opacity,1)}
+.vg-stage[data-theme="stockings"] .holiday-fabric{transform-box:view-box;transform-origin:32px 18px;transform:translateY(var(--holiday-body-y,0px)) scale(var(--holiday-body-sx,1),var(--holiday-body-sy,1))}
+.vg-stage[data-theme="stockings"] .holiday-toe{transform-box:view-box;transform-origin:18px 44px;transform:translateY(var(--holiday-toe-y,0px)) rotate(var(--holiday-toe-turn,0deg))}
+.vg-stage[data-theme="stockings"] .holiday-mouth{opacity:var(--holiday-mouth-opacity,0)}
+.vg-stage[data-theme="stockings"] .holiday-cuff{transform-box:view-box;transform-origin:32px 18px;transform:translateY(var(--holiday-cuff-y,0px)) scale(var(--holiday-cuff-sx,1),var(--holiday-cuff-sy,1));opacity:var(--holiday-cuff-opacity,1)}
 .vg-stage[data-theme="stockings"] .holiday-surprise{transform-box:view-box;transform-origin:28px 26px;transform:translateY(var(--holiday-surprise-y,0px)) scale(var(--holiday-surprise-scale,1));opacity:var(--holiday-surprise-opacity,0)}
 .vg-stage[data-theme="globes"] .holiday-glass{opacity:var(--holiday-glass-opacity,1)}
 .vg-stage[data-theme="globes"] .holiday-miniature{opacity:var(--holiday-miniature-opacity,1)}
-.vg-stage[data-theme="globes"] .holiday-base{opacity:var(--holiday-base-opacity,1)}
+.vg-stage[data-theme="globes"] .holiday-base{opacity:var(--holiday-base-opacity,1);transform:none}
+.vg-stage[data-theme="globes"] .holiday-reflection{opacity:var(--holiday-reflection-opacity,1);transform:translateX(var(--holiday-reflection-x,0px))}
+.vg-stage[data-theme="globes"] .holiday-reveal-glow{opacity:var(--holiday-globe-glow-opacity,0)}
 .vg-stage[data-theme="globes"] .holiday-snow{transform:translate(var(--snow-x,0px),var(--snow-y,0px));opacity:var(--snow-opacity,0)}
 .vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="0"]{--snow-x:var(--holiday-snow-0-x,0px);--snow-y:var(--holiday-snow-0-y,0px);--snow-opacity:var(--holiday-snow-0-opacity,0)}
 .vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="1"]{--snow-x:var(--holiday-snow-1-x,0px);--snow-y:var(--holiday-snow-1-y,0px);--snow-opacity:var(--holiday-snow-1-opacity,0)}
@@ -58,6 +66,6 @@
 .vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="8"]{--snow-x:var(--holiday-snow-8-x,0px);--snow-y:var(--holiday-snow-8-y,0px);--snow-opacity:var(--holiday-snow-8-opacity,0)}
 .vg-stage[data-theme="globes"] .holiday-snow[data-snow-index="9"]{--snow-x:var(--holiday-snow-9-x,0px);--snow-y:var(--holiday-snow-9-y,0px);--snow-opacity:var(--holiday-snow-9-opacity,0)}
 @media(prefers-reduced-motion:reduce){
- .vg-stage[data-theme]:not([data-theme="candy"]) :is(.holiday-glint,.holiday-surprise,.holiday-snow){display:none}
+ .vg-stage[data-theme]:not([data-theme="candy"]) :is(.holiday-glint,.holiday-surprise,.holiday-snow,.holiday-reveal-glow){display:none}
  .vg-stage[data-holiday-object]:not([data-holiday-object="gift"]) .vg-cell>svg{transform:none}
 }
