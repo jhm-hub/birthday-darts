@@ -1,6 +1,6 @@
 # Holiday Surprise demos
 
-Playable demo: https://jhm-hub.github.io/birthday-darts/gifts-holiday.html?v=holiday-openings-v2&theme=ornaments
+Playable demo: https://jhm-hub.github.io/birthday-darts/gifts-holiday.html?v=holiday-sounds-v3&theme=ornaments
 
 Choose a look, then click an object or **Watch a round**. The first visit opens a
 fresh 5×5 board. A range button starts a new hunt in that range. Theme buttons
@@ -55,3 +55,20 @@ Theme changes and reloads resume the same animation position. The transparent
 
 The first holiday release remains backed up at
 `presents-holiday-before-opening-polish-2026-12-02`.
+
+## Material sounds — December 3, 2026
+
+Ornaments use a clasp tick and rounded shell release. Stockings use a soft fabric
+pull and cuff puff. Snow globes use a contained snow sweep and short glass catch.
+Each replaces the generic present opening with two brief material cues, leaving
+quiet space before the existing cash or bonus sound. Automatic Chain openings
+use softer preparation and release levels.
+
+The same private **Sound / Preview volume** slider controls all audio. Reset and
+mute cancel pending material sounds; switching a theme during an opening does
+not layer or restart it. The next pick uses the new material. Gift-based themes
+and the original comparison keep their existing paper, ribbon and lid sounds.
+
+The animation, prize clocks, saved rounds, artwork and transparent layout are
+unchanged. The prior release is preserved at
+`presents-holiday-before-audio-polish-2026-12-03`.

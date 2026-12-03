@@ -155,7 +155,7 @@ const timer=setInterval(()=>{
  if(disposed)return;const now=Date.now();if(reset&&now-reset.at>=650){reset=null;render();}
  if(round&&round.completedAt==null&&now-round.startedAt<620)audio.intro(round,{elapsedMs:now-round.startedAt});
  if(flight){
-  if(now<flight.revealAt)audio.unwrap(flight,{elapsedMs:now-flight.startAt});
+  if(now<flight.revealAt)audio.unwrap(flight,{elapsedMs:now-flight.startAt,themeId:prefs.themeId});
   if(now>=flight.revealAt&&revealPlayed!==flight.id){revealPlayed=flight.id;if(now<flight.finishAt)audio.reveal(flight,{elapsedMs:now-flight.revealAt});render();message(prizeText(flight.prize,flight)+'. Total '+money(flight.totalAfter)+'.');}
   if(now>=flight.finishAt){
    const finished=flight;if(now-finished.finishAt>=500)audio.stop();flight=null;

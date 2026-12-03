@@ -1,7 +1,8 @@
 import {
  VARIETY_MASTER_GAIN,varietyRevealScore,varietyIntroScore,varietyResetScore,varietyFinaleScore,
- scheduleVarietyScore,scheduleVarietyUnwrap,
+ scheduleVarietyScore,
 } from './gift-variety-audio.js';
+import {scheduleHolidayUnwrap} from './gift-hunt-holiday-audio.js';
 import {varietyExpansionContactTimes} from './gift-variety-board-motion.js';
 import {giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_POP_MS,GIFT_INTRO_LAND} from './gift-intro-motion.js';
 import {huntBonusCue} from './gift-hunt-bonus-cues.js';
@@ -130,10 +131,12 @@ export function createHuntAudio({createContext=()=>{
  function intro(round,{elapsedMs=0}={}){
   if(begin('intro',round,elapsedMs))play(huntIntroScore(round),elapsedMs);
  }
- function unwrap(flight,{elapsedMs=0}={}){
+ function unwrap(flight,{elapsedMs=0,themeId='candy'}={}){
   if(!begin('unwrap',flight,elapsedMs)||!volume)return;
   const revealMs=Number.isFinite(flight.startAt)&&Number.isFinite(flight.revealAt)?flight.revealAt-flight.startAt:1000;
-  scheduleVarietyUnwrap(context,{elapsedMs,destination:master,track,opening:!!flight.opening,revealMs});
+  // A flight owns one material opening. Switching art cannot stack or restart
+  // its sounds; the next flight uses the newly selected theme.
+  scheduleHolidayUnwrap(context,{themeId,elapsedMs,destination:master,track,opening:!!flight.opening,revealMs,automatic:!!flight.automatic});
  }
  return {unlock,reveal,intro,unwrap,stop,
   setVolume(value){
