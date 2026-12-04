@@ -3,6 +3,7 @@ import {randomUUID,randomInt} from './random.js';
 import {chooseOutcome} from './game.js';
 import {DEFAULT_GIFT_CELEBRATION,validateGiftCelebration} from './gift-celebration.js';
 import {validateGiftRanges} from './gift-ranges.js';
+import {validateGiftHolidayTheme} from './gift-holiday-settings.js';
 
 export const UNWRAP_MS=2000, REVEAL_MS=850, GIFT_HOLD_MS=5500, GIFT_CLEAR_MS=400;
 export const DEFAULT_GIFTS={id:'gift-pile',name:'Faith’s gift pile',side:3,picks:3,maxSide:5,maxPicks:12,rangeCashMax:25,celebration:{...DEFAULT_GIFT_CELEBRATION},outcomes:[
@@ -40,7 +41,8 @@ export function validateGiftWidget(input){
  const rangeCashMax=input.rangeCashMax??25;
  if(!Number.isInteger(rangeCashMax)||rangeCashMax<1||rangeCashMax>1000)throw Error('Use a higher-range cash cap from $1 to $1,000.');
  const id=input.id??randomUUID();if(!/^[\w-]{1,80}$/.test(id))throw Error('Invalid game identifier.');
- return {id,name:input.name.trim(),side:input.side,picks:input.picks,maxSide:input.maxSide,maxPicks:input.maxPicks,rangeCashMax,celebration:validateGiftCelebration(input.celebration),outcomes,...(input.gameRanges===undefined?{}:{gameRanges:validateGiftRanges(input.gameRanges)})};
+ const holidayTheme=validateGiftHolidayTheme(input.holidayTheme);
+ return {id,name:input.name.trim(),side:input.side,picks:input.picks,maxSide:input.maxSide,maxPicks:input.maxPicks,rangeCashMax,celebration:validateGiftCelebration(input.celebration),outcomes,...(input.gameRanges===undefined?{}:{gameRanges:validateGiftRanges(input.gameRanges)}),...(holidayTheme===undefined?{}:{holidayTheme})};
 }
 export const giftTotal=r=>r?(BigInt(r.cashCents)*BigInt(r.multiplier)).toString():'0';
 export function startGiftRound(widget,viewer='',now=Date.now()){

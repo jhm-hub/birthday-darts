@@ -1,0 +1,15 @@
+@import url('./gift-hunt.css');
+@import url('./gift-hunt-holiday.css');
+
+/* The OBS root stays transparent and exactly the size of its existing source. */
+.gift-screen>.gift-live-mount{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-width:none;aspect-ratio:auto;border:0;border-radius:0;background:transparent;overflow:hidden}
+.gift-live-mount[hidden]{display:none!important}
+.gift-theme-settings{margin:0 0 20px;padding:15px 17px;border:1px solid #e49cbc66;border-radius:12px;background:linear-gradient(115deg,#44213680,#223d3580)}
+.gift-theme-settings label{display:block;margin:0 0 8px;font-weight:800;color:#ffe5ef}
+.gift-theme-settings select{width:100%;min-height:44px;padding:9px 12px;background:#211522;color:#fff0f7;border:1px solid #d69ab47d;border-radius:8px;font:inherit}
+.gift-theme-settings p{margin:8px 0 0;font-size:12px;line-height:1.5;color:#dfcbd6}
+.gift-theme-settings [role=status]{min-height:18px;color:#bce6c9}
+.gift-theme-settings .error{color:#ffc1c1}
+.gift-holiday-rules{padding:12px 14px;margin:12px 0 18px;border-left:3px solid #8ccbad;background:#a8dfc20b;color:#dce8df;font-size:13px;line-height:1.6}
+.gift-holiday-rules strong{color:#fff0bb}
+.gift-holiday-rules[hidden],[data-classic-settings][hidden]{display:none!important}

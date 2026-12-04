@@ -130,7 +130,12 @@ export function huntReward(shot){
 }
 
 /** A private renderer: it only consumes snapshots and reports a chosen cell. */
-export function createHuntView(root,{onPick=()=>{}}={}){
+export function createHuntPresentationClock(read=()=>Date.now()){
+ let offset=0,lastServerNow=null;
+ return {now:()=>read()+offset,sync(serverNow){if(Number.isFinite(serverNow)&&serverNow!==lastServerNow){offset=serverNow-read();lastServerNow=serverNow;}}};
+}
+
+export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>{},clock=()=>Date.now()}={}){
  root.classList.add('vg-screen');
  root.innerHTML=`<section class="vg-stage" aria-label="Presents round" aria-hidden="true">
   <svg class="vg-bonus-links" viewBox="0 0 420 460" aria-hidden="true"><path class="gh-chain-route"/><g class="vg-chain-links"><path/><path/><path/></g><g class="vg-travel-glints">${'<path d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3Z"/>'.repeat(4)}</g></svg>
@@ -149,13 +154,17 @@ export function createHuntView(root,{onPick=()=>{}}={}){
  bar.insertAdjacentHTML('beforeend',giftTotalFlowArt());const bankArt=$('.gift-total-flow');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),buttons=new Map();
  let state={round:null,flight:null,reset:null,themeId:'candy'},before=null,identity=null,raf=0,disposed=false,lastFlightId=null,renderedTheme=null;
- let frozen=null;
+ let frozen=null,canPick=true,show=true,captureAt=null;
+ const timeline=createHuntPresentationClock(clock);
  const resize=()=>{const width=root.clientWidth||420,height=root.clientHeight||width*460/420;stage.style.transform=`translate(-50%,-50%) scale(${Math.min(width/420,height/460)})`;if(frozen)frozen.style.transform=stage.style.transform;};
  const observer=new ResizeObserver(resize);observer.observe(root);resize();
  const motionChange=()=>render();reduced.addEventListener?.('change',motionChange);
  function render(){
   cancelAnimationFrame(raf);if(disposed)return;
-  const now=Date.now(),reset=state.round?null:state.reset,fadeAge=reset?now-reset.at:0;
+  const now=captureAt??timeline.now(),reset=state.round?null:state.reset,fadeAge=reset?now-reset.at:0;
+  if(!show){stage.hidden=true;if(frozen)frozen.hidden=true;return;}
+  if(frozen)frozen.hidden=false;
+  if(captureAt===null)onFrame(state,now);
   if(reset&&frozen){
    frozen.style.opacity=String(reduced.matches?0:1-ease(fadeAge/600));
    stage.hidden=true;stage.setAttribute('aria-hidden','true');root.dataset.phase='resetting';
@@ -209,7 +218,7 @@ export function createHuntView(root,{onPick=()=>{}}={}){
     button=document.createElement('button');button.type='button';button.className='vg-cell';button.dataset.cell=cell;
     button.innerHTML=huntGiftArt(round.colorSeed??round.id,cell,theme.id)+'<span class="vg-selection" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-bonus-glow" aria-hidden="true"></span><span class="vg-suspense-glow" aria-hidden="true"></span><span class="vg-reveal-glints" aria-hidden="true">'+'<i></i>'.repeat(10)+'</span><span class="gh-next-cue" aria-hidden="true">NEXT</span><span class="vg-prize"><strong></strong><small></small></span><span class="vg-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vg-spawn-glints" aria-hidden="true">'+Array.from({length:6},(_,i)=>`<i style="--angle:${i*60}deg"></i>`).join('')+'</span><span class="vg-prize-glints" aria-hidden="true">'+'<i></i>'.repeat(8)+'</span>';
     button.dataset.theme=theme.id;
-    button.addEventListener('click',()=>onPick(cell));board.append(button);buttons.set(cell,button);
+    button.addEventListener('click',()=>{if(interactive&&canPick&&!button.disabled)onPick(cell);});board.append(button);buttons.set(cell,button);
    }
    if(button.dataset.theme!==theme.id){
     // Keep the button itself, focus, event handler, prize labels, and committed
@@ -232,7 +241,8 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    button.style.setProperty('--vg-suspense-glow',String(selected?suspense.glow:0));
    const revealGlints=selected?(unrevealed?suspense.glints:payoff.glints):[];
    [...button.querySelectorAll('.vg-reveal-glints i')].forEach((star,i)=>{const p=revealGlints[i];star.style.opacity=String(p?.opacity??0);if(p){star.style.left=p.x+'%';star.style.top=p.y+'%';star.style.width=p.size+'px';star.style.height=p.size+'px';star.style.background=p.color;}});
-   button.disabled=!!shot||!!active||finished||chainRemaining>0||Number(round.remaining)<=0;
+   button.disabled=!interactive||!canPick||!!shot||!!active||finished||chainRemaining>0||Number(round.remaining)<=0;
+   button.tabIndex=interactive&&canPick&&!button.disabled?0:-1;
    button.dataset.boardId=presentation.identity;
    button.setAttribute('aria-label',shot?'Opened '+noun+': '+huntReward(shot).title:'Open '+noun+', row '+(row+1)+', column '+(col+1));
    const copy=shot?huntReward(shot):null;
@@ -310,8 +320,10 @@ export function createHuntView(root,{onPick=()=>{}}={}){
   root.dataset.displayedTotal=String(bank);root.dataset.rows=String(rows);root.dataset.cols=String(cols);
   if(active||layout.active||ending.active||announcement)raf=requestAnimationFrame(render);
  }
- function update({round=null,flight=null,reset=null,themeId='candy'}={}){
+ function update({round=null,flight=null,reset=null,themeId='candy',serverNow}={},options={}){
   if(disposed)return;
+  timeline.sync(serverNow);
+  canPick=options.canPick??true;show=options.show??true;
   const nextFlight=varietyPresentationShot(flight?{...(flight.shot??{}),...flight}:null);
   const flightId=nextFlight?.id??(nextFlight?nextFlight.cell+':'+nextFlight.startAt:null);
   if(flightId!==lastFlightId&&nextFlight){
@@ -321,13 +333,17 @@ export function createHuntView(root,{onPick=()=>{}}={}){
    if(before)nextFlight.beforeRound=copyRound(before);
   }
   if(!nextFlight)lastFlightId=null;
-  if(!round&&reset&&state.round&&!frozen){
-   render();frozen=stage.cloneNode(true);frozen.classList.add('vg-reset-snapshot');frozen.setAttribute('aria-hidden','true');
+  if(!round&&reset&&!frozen&&(state.round||reset.round)){
+   // A display joining during Reset reconstructs the fading result from the
+   // public reset snapshot, without replaying its audio or awards.
+   const previous=state;captureAt=reset.at;
+   state={round:copyRound(reset.round??state.round),flight:reset.round?.flight??state.flight,reset:null,themeId:reset.round?.live?.themeId??state.themeId};
+   render();frozen=stage.cloneNode(true);state=previous;captureAt=null;frozen.classList.add('vg-reset-snapshot');frozen.setAttribute('aria-hidden','true');
    for(const button of frozen.querySelectorAll('button')){button.disabled=true;button.tabIndex=-1;}
    root.append(frozen);
   }
   if(round&&frozen){frozen.remove();frozen=null;}
   state={round:copyRound(round),flight:nextFlight,reset,themeId:normalizeHuntTheme(themeId)};render();
  }
- return {update,dispose(){disposed=true;cancelAnimationFrame(raf);observer.disconnect();reduced.removeEventListener?.('change',motionChange);root.replaceChildren();}};
+ return {update,setInteractive(value){interactive=!!value;render();},hide(){show=false;render();},dispose(){disposed=true;cancelAnimationFrame(raf);observer.disconnect();reduced.removeEventListener?.('change',motionChange);root.replaceChildren();}};
 }

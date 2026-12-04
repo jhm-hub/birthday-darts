@@ -72,3 +72,45 @@ and the original comparison keep their existing paper, ribbon and lid sounds.
 The animation, prize clocks, saved rounds, artwork and transparent layout are
 unchanged. The prior release is preserved at
 `presents-holiday-before-audio-polish-2026-12-03`.
+
+## Live Christmas games — December 4, 2026
+
+Faith’s existing private desk now runs all six Christmas looks on the existing
+Presents OBS source. The standalone holiday demo remains available for comparisons.
+
+1. Open the complete private desk link, choose **Presents → Play live**.
+2. Choose a **Christmas look**. Wait for the green **saved** message; the choice
+   saves to the same setup and private link, including on another computer.
+3. Enter a viewer and click a game/range button. Choose any wrapped object or
+   use **Open for me**. Chain Reaction opens its linked objects automatically.
+4. The total stays until **Reset** or a new game. Reset fades the display out.
+
+Keep the existing OBS Browser Source URL at **420 × 460**. Refresh that source
+once after this update so it loads the new artwork and player. Refresh an already
+open desk tab too. The desk must remain open while playing. Leave preview sound
+off when OBS is playing the audio, and use **Sound & volume** for stream volume.
+Switching away from a private preview mutes it so its sounds cannot overlap the
+live game; returning leaves preview sound off.
+The OBS source itself remains transparent and has no controls or private settings.
+
+Changing a look during a round applies to the next game. The current board,
+artwork, prizes and animation continue unchanged. Choosing **Original Birthday**
+restores the original gameplay on the same OBS source. Existing saved ranges and
+classic prize settings are retained. Theme selection does not create a new widget.
+
+**Settings** also offers the theme selector. Click **Save changes** after editing
+there. Its preview stays private; use **Play live** to run the actual stream game.
+Failed saves show an error and a retry action; they do not replace saved settings
+or interrupt the current round. Older editors cannot erase a saved holiday choice
+by omitting the new field.
+
+Christmas gameplay uses the approved positive Bonus Hunt: a persistent 5×5 board,
+possible sixth row/column, secured minimum, small cash rewards, stacking bonus
+multipliers, Double the Next Pick and Chain Reaction. All final totals remain in
+the selected saved range. Christmas ranges need at least $40 between minimum and
+maximum to fund the guaranteed positive board; narrow/exact ranges remain saved
+and can be played with Original Birthday. Faith’s existing four ranges and the
+90–150 mode are supported without alteration.
+
+The previous production game is backed up at
+`presents-before-holiday-live-2026-12-04`.

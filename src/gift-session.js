@@ -17,7 +17,7 @@ export async function connectGiftControl(id,onSnapshot,onStatus){
  }
  // Only the OBS broadcaster needs a leader. Every tab can operate the same
  // serialized store; storage events deliver its actions to the current leader.
- function claim(){void navigator.locks.request('faith-gift-stream-control',{ifAvailable:true},async lock=>{
+ function claim(){void navigator.locks.request('faith-gift-stream-control:'+key,{ifAvailable:true},async lock=>{
   if(disposed)return;if(!lock){publish();status();retry=setTimeout(claim,1000);return;}
   try{id=await giftStore.selectVersion(giftStore.selectedId(id));}catch(e){onStatus(true,e.message);return;}
   if(disposed)return;hosting=true;
@@ -31,6 +31,7 @@ export async function connectGiftControl(id,onSnapshot,onStatus){
  window.addEventListener('pagehide',dispose,{once:true});
  return {get id(){return id;},versions:()=>giftStore.versions(),async selectVersion(value){available();await giftStore.selectVersion(value);publish();return id;},displayURL:url.href,get ready(){return !disposed;},start,dispose,
   async setVolume(value){available();return giftStore.setVolume(id,value);},
+  async setTheme(value){available();return privateSnapshot(await giftStore.setTheme(id,value));},
   async startRange(rangeId,viewer){available();return privateSnapshot(await giftStore.startRange(id,rangeId,viewer));},
   async restartRange(rangeId,viewer){available();return privateSnapshot(await giftStore.restartRange(id,rangeId,viewer));},
   async endRound(){available();return privateSnapshot(await giftStore.endRound(id));},
