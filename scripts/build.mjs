@@ -9,7 +9,7 @@ await build({entryPoints:entries.map(name=>'src/'+name+'.js'),outdir:'dist',bund
 // revision so a player-only update cannot keep serving an older cached frame.
 const deskRevision=createHash('sha256');
 for(const name of entries.filter(name=>name!=='desk'))deskRevision.update(await readFile('dist/'+name+'.js'));
-for(const file of (await readdir('public')).filter(file=>/\.(html|css)$/.test(file)).sort())deskRevision.update(file).update(await readFile('public/'+file));
+for(const file of (await readdir('public')).filter(file=>!file.startsWith('.')&&/\.(html|css)$/.test(file)).sort())deskRevision.update(file).update(await readFile('public/'+file));
 await build({entryPoints:['src/desk.js'],outdir:'dist',bundle:true,format:'esm',target:['chrome100','firefox102','safari16'],minify:true,legalComments:'linked',define:{__FAITH_DESK_BUILD__:JSON.stringify(deskRevision.digest('hex').slice(0,12))}});
 // Pages can cache unchanged script URLs across a refresh. Tie each entry URL
 // to its actual bundle so the editor, OBS display and previews load together.
