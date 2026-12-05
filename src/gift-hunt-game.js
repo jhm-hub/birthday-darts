@@ -146,17 +146,18 @@ export function validateHuntRange(range){
  if(range.max-range.min<HUNT_MIN_CUSTOM_SPREAD)throw Error('Christmas Bonus Hunt needs at least $40 between its minimum and maximum. Your settings and current round are unchanged; Birthday mode can still use this range.');
  return {id:range.id,name:range.name.trim(),min:range.min,max:range.max};
 }
-export function startHuntRound({rangeId='range1',range:customRange,viewer='',now=Date.now(),seed,visualSeed=randomUUID(),draw=randomInt,poolVersion=3}={}){
+export function startHuntRound({rangeId='range1',range:customRange,viewer='',now=Date.now(),seed,visualSeed=randomUUID(),draw=randomInt,poolVersion=3,zeroStart=false}={}){
  const range=customRange===undefined?HUNT_RANGES.find(r=>r.id===rangeId):validateHuntRange(customRange);if(!range)throw Error('Choose a valid bonus-hunt range.');
  if(customRange!==undefined&&poolVersion!==3)throw Error('Custom ranges use the current bonus-board generation.');
+ if(typeof zeroStart!=='boolean'||zeroStart&&poolVersion!==3)throw Error('Zero-start rounds use the current bonus-board generation.');
  if(typeof viewer!=='string'||viewer.trim().length>32)throw Error('Keep viewer names to 32 characters.');stamp(now);
  if(seed===undefined){const n=draw(4294967296);if(!int(n)||n<0||n>=4294967296)throw Error('The random source returned an invalid result.');seed=randomUUID()+'-'+n;}
  for(const value of [seed,visualSeed])if(typeof value!=='string'||!value.length||value.length>100)throw Error('Use a valid round identity.');
  if(![2,3].includes(poolVersion))throw Error('This bonus-board generation is not supported.');
  const prepared=(poolVersion===2?preparePoolV2:preparePoolV3)(range,seed);
- return {...(customRange===undefined?{}:{rangeVersion:1}),version:2,poolVersion,kind:'bonus-hunt',id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,...prepared,
+ return {...(customRange===undefined?{}:{rangeVersion:1}),...(zeroStart?{payoutVersion:1}:{}),version:2,poolVersion,kind:'bonus-hunt',id:randomUUID(),viewer:viewer.trim(),range:{...range},seed,visualSeed,...prepared,
   assignments:clone(prepared.pool),startedAt:now,completedAt:null,rows:5,cols:5,remaining:5,allocated:5,manualOpened:0,automaticOpened:0,
-  bankCents:range.min*100,cashCents:0,multiplier:1,nextCashMultiplier:1,coalCount:0,
+  bankCents:zeroStart?0:range.min*100,cashCents:0,multiplier:1,nextCashMultiplier:1,coalCount:0,
   chainRemaining:0,chainIndex:0,chainCount:0,chainQueue:[],opened:[],route:[],pileIndex:0,
   pileId:'hunt-'+hash(visualSeed+'|board').toString(16),colorSeed:'hunt-colors-'+hash(visualSeed+'|colors').toString(16),
   finalCell:null,finalPending:false,encoreCount:0,earlyBonusCount:0};
@@ -208,9 +209,19 @@ function applyHunt(r,cell,now,id){
    p.chargeCashoutFactor=r.nextCashMultiplier;p.chargeCashoutBaseCents=100*(r.nextCashMultiplier-1);
    p.chargeCashoutCents=p.chargeCashoutBaseCents*r.multiplier;r.cashCents+=p.chargeCashoutBaseCents;r.nextCashMultiplier=1;
   }
+  if(r.payoutVersion===1){
+   // A zero-start round earns every dollar through its actual choices. When
+   // needed, the last reveal explicitly awards an integer final multiplier.
+   // The sealed pool proves 0 < B <= max-min before this award. For B < min,
+   // K=ceil(min/B) gives min <= K*B < min+B <= max. No cash top-up, clamp,
+   // prize replacement, hidden starting balance or extra pick is introduced.
+   const subtotal=totalHunt(r),minimum=r.range.min*100;
+   if(!int(subtotal)||subtotal<=0)throw Error('The final prize must have a positive earned total.');
+   if(subtotal<minimum){p.finishMultiplier=Math.ceil(minimum/subtotal);r.multiplier*=p.finishMultiplier;}
+  }
   r.completedAt=now;
  }
- if(r.bankCents!==r.range.min*100||r.remaining<0||r.remaining+r.chainRemaining>visible(r).length||totalHunt(r)<before.total||totalHunt(r)>r.range.max*100)throw Error('The sealed bonus board exceeded its accounting bounds.');
+ if(r.bankCents!==(r.payoutVersion===1?0:r.range.min*100)||r.remaining<0||r.remaining+r.chainRemaining>visible(r).length||totalHunt(r)<before.total||totalHunt(r)>r.range.max*100||r.completedAt!==null&&totalHunt(r)<r.range.min*100)throw Error('The sealed bonus board exceeded its accounting bounds.');
  const shot={id,cell,pileId:r.pileId,pileIndex:0,pileBefore,choiceToken:assignment.token,index:r.opened.length,prize:p,committedPrize,openedAt:now,automatic,
   bankCents:r.bankCents,finalGift:false,finalPendingBefore:false,finalPendingAfter:false,finalQueued:false,
   granted,chainGranted,chainStopped,encoreGranted:0,earlyBonusGranted:0,earlyBonusReason:'',growthReason,
@@ -251,9 +262,10 @@ export function validateHuntRound(r){
  if(r?.version===1)return validateLegacyHunt(r);
  if(!r||r.version!==2||r.kind!=='bonus-hunt'||typeof r.id!=='string'||!r.id||!Array.isArray(r.opened)||r.opened.length>36||!Array.isArray(r.route))throw Error('This saved bonus hunt is invalid.');
  if(r.rangeVersion!==undefined&&r.rangeVersion!==1)throw Error('This saved custom range version is invalid.');
+ if(r.payoutVersion!==undefined&&r.payoutVersion!==1)throw Error('This saved payout version is invalid.');
  const migrated=!!r.migration;
- if(migrated&&r.rangeVersion!==undefined)throw Error('This saved upgrade range changed.');
- const simulation=migrated?upgradeHuntRound(r.migration.checkpoint):startHuntRound({rangeId:r.range?.id,...(r.rangeVersion===1?{range:r.range}:{}),viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now:r.startedAt,poolVersion:r.poolVersion??2});
+ if(migrated&&(r.rangeVersion!==undefined||r.payoutVersion!==undefined))throw Error('This saved upgrade range changed.');
+ const simulation=migrated?upgradeHuntRound(r.migration.checkpoint):startHuntRound({rangeId:r.range?.id,...(r.rangeVersion===1?{range:r.range}:{}),zeroStart:r.payoutVersion===1,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now:r.startedAt,poolVersion:r.poolVersion??2});
  for(const field of ['range','pool','poolRows','poolCols','proof','colorSeed'])if(JSON.stringify(r[field])!==JSON.stringify(simulation[field]))throw Error('The saved bonus board changed.');
  if(migrated&&(r.migration.fromVersion!==1||r.migration.status!==simulation.migration.status||r.migration.historyLength!==simulation.migration.historyLength))throw Error('The saved upgrade checkpoint changed.');
  let previous=r.startedAt;
@@ -275,12 +287,12 @@ export function openHunt(r,cell,now=Date.now()){
  validateHuntRound(r);stamp(now);if(now<(r.opened.at(-1)?.openedAt??r.startedAt))throw Error('Reveal times must move forward.');
  const draft=r.version===1?upgradeHuntRound(r):clone(r);applyHunt(draft,cell,now,randomUUID());Object.assign(r,draft);return r.opened.at(-1);
 }
-export function replayHuntRound(r,{now=Date.now()}={}){validateHuntRound(r);return startHuntRound({rangeId:r.range.id,...(r.rangeVersion===1?{range:r.range}:{}),viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now,poolVersion:r.migration||r.version===1?3:r.poolVersion??2});}
+export function replayHuntRound(r,{now=Date.now()}={}){validateHuntRound(r);return startHuntRound({rangeId:r.range.id,...(r.rangeVersion===1?{range:r.range}:{}),zeroStart:r.payoutVersion===1,viewer:r.viewer,seed:r.seed,visualSeed:r.visualSeed,now,poolVersion:r.migration||r.version===1?3:r.poolVersion??2});}
 export function publicHuntRound(r){
  if(!r)return null;
  if(r.version===1)return publicLegacyHunt(r);
  const opened=r.opened.map(shot=>{const clean={};for(const key of SHOT_FIELDS)if(key!=='choiceToken')clean[key]=shot[key];clean.prize=clone(shot.prize);clean.chainQueueBefore=[...shot.chainQueueBefore];clean.chainQueueAfter=[...shot.chainQueueAfter];return clean;});
- return {version:2,kind:'bonus-hunt',id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,
+ return {...(r.payoutVersion===1?{payoutVersion:1}:{}),version:2,kind:'bonus-hunt',id:r.id,viewer:r.viewer,startedAt:r.startedAt,completedAt:r.completedAt,rows:r.rows,cols:r.cols,remaining:r.remaining,allocated:r.allocated,
   bankCents:r.bankCents,cashCents:r.cashCents,multiplier:r.multiplier,nextCashMultiplier:r.nextCashMultiplier,manualOpened:r.manualOpened,automaticOpened:r.automaticOpened,
   chainRemaining:r.chainRemaining,chainIndex:r.chainIndex,chainCount:r.chainCount,chainQueue:[...r.chainQueue],pileId:r.pileId,pileIndex:0,colorSeed:r.colorSeed,finalCell:null,finalPending:false,encoreCount:0,earlyBonusCount:0,opened};
 }

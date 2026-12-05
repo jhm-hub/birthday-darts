@@ -6,6 +6,7 @@ import {scheduleHolidayUnwrap} from './gift-hunt-holiday-audio.js';
 import {varietyExpansionContactTimes} from './gift-variety-board-motion.js';
 import {giftIntroDelay,giftIntroWaveCount,GIFT_INTRO_POP_MS,GIFT_INTRO_LAND} from './gift-intro-motion.js';
 import {huntBonusCue} from './gift-hunt-bonus-cues.js';
+import {huntFinishMultiplier,huntFinalBoostShot} from './gift-hunt-final-boost.js';
 
 const note=(atMs,frequency,lengthMs,gain,voice,beat,extra={})=>({atMs,frequency,lengthMs,gain,voice,beat,...extra});
 
@@ -45,6 +46,7 @@ export function huntRevealScore(shotOrPrize){
  const prize=shotOrPrize?.prize??shotOrPrize;
  if(!prize||!['cash','multiply','double','chain','row','column','extra'].includes(prize.kind))return [];
  const shot=shotOrPrize?.prize?shotOrPrize:{prize};
+ if(huntFinishMultiplier(shot)>1){const finalShot=huntFinalBoostShot(shot);return bonusScore(finalShot)??varietyRevealScore(finalShot);}
  const bonus=bonusScore(shot);if(bonus)return bonus;
  const amplified=prize.kind==='cash'&&Number(prize.awardedCents)>Number(prize.baseCents)&&Number(prize.baseCents)>0;
  const soundShot=amplified?{...shotOrPrize,prize:{...prize,awardedCents:Number(prize.baseCents)*2}}:shotOrPrize;

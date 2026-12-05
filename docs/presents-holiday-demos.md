@@ -105,8 +105,11 @@ or interrupt the current round. Older editors cannot erase a saved holiday choic
 by omitting the new field.
 
 Christmas gameplay uses the approved positive Bonus Hunt: a persistent 5×5 board,
-possible sixth row/column, secured minimum, small cash rewards, stacking bonus
-multipliers, Double the Next Pick and Chain Reaction. All final totals remain in
+possible sixth row/column, a real $0 start, small cash rewards, stacking total
+multipliers, Double the Next Pick and Chain Reaction. When the last actual gift
+would finish below the minimum, it visibly reveals a final ×K multiplier. Its
+subtotal, factor and resulting total are shown before the celebration; no cash
+is added silently. Existing saved rounds keep their original accounting. All final totals remain in
 the selected saved range. Christmas ranges need at least $40 between minimum and
 maximum to fund the guaranteed positive board; narrow/exact ranges remain saved
 and can be played with Original Birthday. Faith’s existing four ranges and the
@@ -114,3 +117,7 @@ and can be played with Original Birthday. Faith’s existing four ranges and the
 
 The previous production game is backed up at
 `presents-before-holiday-live-2026-12-04`.
+
+The opening-bank Christmas release is preserved at
+`presents-before-zero-start-2026-12-04`. Refresh the desk and OBS source, then
+start a fresh round to use the $0 start; an existing viewer's round is retained.

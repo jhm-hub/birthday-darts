@@ -4,6 +4,7 @@ import {
 } from './gift-hunt-game.js';
 import {createHuntView} from './gift-hunt-view.js';
 import {createHuntAudio} from './gift-hunt-audio.js';
+import {huntFinishMultiplier} from './gift-hunt-final-boost.js';
 import {randomInt,randomUUID} from './random.js';
 import {normalizeHuntTheme} from './gift-hunt-holiday-art.js';
 import {createHolidayControls} from './gift-hunt-holiday-ui.js';
@@ -76,10 +77,12 @@ function project(source){
  return result;
 }
 function prizeText(prize,shot){
- if(prize.kind==='cash'){const award=prize.awardedCents??prize.baseCents;const factor=prize.baseCents?award/prize.baseCents:1;return (factor>1?money(prize.baseCents)+' ×'+factor+' = ':'')+money(award)+' bonus cash';}
+ const zeroStart=round?.payoutVersion===1,finish=huntFinishMultiplier({prize});
+ if(finish>1)return prizeText({...prize,finishMultiplier:1},shot)+' · Final ×'+finish+' · '+money(shot.totalAfter/finish)+' → '+money(shot.totalAfter);
+ if(prize.kind==='cash'){const award=prize.awardedCents??prize.baseCents;const factor=prize.baseCents?award/prize.baseCents:1;return (factor>1?money(prize.baseCents)+' ×'+factor+' = ':'')+money(award)+(zeroStart?' collected':' bonus cash');}
  if(prize.kind==='chain')return 'Chain Reaction · '+(shot?.chainGranted??prize.granted??prize.value)+' linked gifts';
  if(prize.kind==='coal')return 'Earlier pick · saved before the update';
- const label={multiply:'×'+prize.value+' bonus boost',double:'Double next cash',row:'+1 row',column:'+1 column',extra:'+'+(prize.granted??prize.value)+' picks'}[prize.kind]??'Bonus';
+ const label={multiply:'×'+prize.value+(zeroStart?' total boost':' bonus boost'),double:'Double next cash',row:'+1 row',column:'+1 column',extra:'+'+(prize.granted??prize.value)+' picks'}[prize.kind]??'Bonus';
  return label+(prize.chargeCashoutCents?' · Double paid '+money(prize.chargeCashoutCents):'');
 }
 function render(){
@@ -87,7 +90,7 @@ function render(){
  for(const button of ranges.children)button.setAttribute('aria-pressed',String(button.dataset.range===prefs.rangeId));
  $('#hunt-auto').textContent=autoplay?'Pause autoplay':'Watch a round';$('#hunt-auto').setAttribute('aria-pressed',String(autoplay));
  const history=$('#hunt-history');history.replaceChildren();
- if(round){const secured=document.createElement('li');secured.className='gh-secured-history';secured.textContent=money(round.bankCents)+' secured at the start';history.append(secured);}
+ if(round&&round.payoutVersion!==1){const secured=document.createElement('li');secured.className='gh-secured-history';secured.textContent=money(round.bankCents)+' secured at the start';history.append(secured);}
  for(const shot of (round?.opened??[]).filter(shot=>shot.id!==flight?.id||Date.now()>=flight.revealAt).slice(-8).reverse()){
   const li=document.createElement('li'),label=document.createElement('span'),amount=document.createElement('strong');label.textContent=(shot.automatic?'Chain '+shot.chainIndex+' · ':'')+prizeText(shot.prize,shot);amount.textContent=money(shot.totalAfter);li.append(label,amount);history.append(li);
  }
@@ -103,7 +106,7 @@ function useRound(next,{replaying=false}={}){
  prefs.rangeId=round.range.id;prefs.viewer=round.viewer;persist();render();
 }
 function start(id=prefs.rangeId){
- try{audio.unlock();useRound(startHuntRound({rangeId:id,viewer:$('#hunt-viewer').value.trim()}));message(money(round.bankCents)+' secured. Five picks to hunt for more.');return true;}
+ try{audio.unlock();useRound(startHuntRound({rangeId:id,viewer:$('#hunt-viewer').value.trim(),zeroStart:true}));message('Starting at $0. Five picks to build your total.');return true;}
  catch(error){message(error.message);return false;}
 }
 function replay(){
@@ -116,7 +119,7 @@ function beginPick(cell=null){
   const cells=availableHuntCells(round),selected=round.chainQueue[0]??cell??cells[randomInt(cells.length)];
   const beforeRound=project(round),at=Date.now(),shot=openHunt(round,selected,at);
   const revealMs=shot.automatic?880:1100+(shot.index%3)*90;
-  const readMs=shot.prize.kind==='cash'?1180:1440;
+  const readMs=huntFinishMultiplier(shot)>1?1800:shot.prize.kind==='cash'?1180:1440;
   Object.assign(shot,{startAt:at,revealAt:at+revealMs,finishAt:at+revealMs+readMs,opening:shot.index===0&&at-round.startedAt<620});
   flight={...project(round).opened.at(-1),beforeRound};reset=null;revealPlayed=null;forgetAudit();persist();render();
   message(shot.automatic?'Chain · opening linked present '+shot.chainIndex+'.':'Opening your chosen present…');
@@ -172,7 +175,7 @@ const timer=setInterval(()=>{
 },40);
 // The holiday gallery opens with a playable board on a first visit. Reloads,
 // including a deliberately cleared board, retain their exact saved state.
-if(holidayMode&&!savedSessionExists&&!round&&!saveWarning)useRound(startHuntRound({rangeId:prefs.rangeId,viewer:prefs.viewer}));
-render();message(saveWarning||upgradeNotice||(round?(holidayMode?'Choose any surprise. Switch themes to compare the same board.':'Hunt restored with the same presents and collected money.'):'Choose a range. Its minimum is secured before the hunt begins.'));
+if(holidayMode&&!savedSessionExists&&!round&&!saveWarning)useRound(startHuntRound({rangeId:prefs.rangeId,viewer:prefs.viewer,zeroStart:true}));
+render();message(saveWarning||upgradeNotice||(round?(holidayMode?'Choose any surprise. Switch themes to compare the same board.':'Hunt restored with the same presents and collected money.'):'Choose a range. Start at $0 and build your total with each surprise.'));
 window.addEventListener('pagehide',()=>{disposed=true;clearInterval(timer);persist();view.dispose();audio.dispose();},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

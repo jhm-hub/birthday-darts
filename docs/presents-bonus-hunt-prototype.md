@@ -1,5 +1,20 @@
 # Presents — Bonus Hunt prototype
 
+## December 4: new rounds start at $0
+
+New rounds use `payoutVersion: 1`: `bankCents` and `cashCents` begin at zero.
+Every displayed dollar comes from cash gifts and total multipliers. If the last
+actual gift would finish below the selected minimum, that gift reveals an
+explicit `finishMultiplier`, shows the subtotal × factor = result, and uses the
+existing multiplier sound in place of the ordinary cash cue. Its longer read
+hold finishes before the final celebration. No extra cash is inserted.
+
+The visible calculation is `total = cashCents × multiplier`. The selected final
+range still applies. Saved older rounds and Replay retain their previous rules
+and accounting; their protected opening bank is never removed or hidden. The
+sections below document that earlier bank-plus-bonus format and its preserved
+board design.
+
 Preview: `gifts-hunt.html?v=cascade-mix-v4`.
 Comparison: `gifts-choices.html?v=five-by-five-v4` remains the previous 5×5 game.
 

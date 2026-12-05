@@ -2,8 +2,8 @@ import {GAMES,savedSummary} from './home-catalog.js';
 import {readSharedConnection,sharedURL,sharedStorageKey} from './shared-settings-connection.js';
 import {announceGiftDeskVisibility} from './gift-preview-visibility.js';
 const $=s=>document.querySelector(s),frames=new Map(),states=new Map(),icons={roulette:'◉',gifts:'✦',vault:'♛',darts:'➶',pinata:'♧',brokie:'◉','double-add':'⊕','double-multiply':'⊗','bonus-add':'✧','bonus-multiply':'✧','mirror-add':'↔','mirror-multiply':'↔','birthday-scam':'✿',scam:'♠'};
-// Match embedded page freshness to the versioned desk bundle.
-const deskBuild=new URL(import.meta.url).searchParams.get('v')??'holiday-live-20261204';
+// A player-only release must refresh its embedded HTML as well as its bundle.
+const deskBuild=typeof __FAITH_DESK_BUILD__==='string'?__FAITH_DESK_BUILD__:'zero-start-20261204';
 let connection,game='gifts',view='play';
 try{connection=readSharedConnection();if(!connection)throw Error('Open the complete private editing link to use Faith’s shared game desk.');}catch(e){$('#desk-error').hidden=false;$('#desk-error').textContent=e.message;$('#desk-save').textContent='Private link needed';$('#copy-desk').disabled=true;}
 const setStatus=(state,message)=>{const el=$('#desk-save');el.dataset.state=state;el.textContent=message;};

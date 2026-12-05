@@ -13,6 +13,7 @@ import {GIFT_INTRO_LIGHTS,giftIntroLight} from './gift-intro-motion.js';
 import {giftConfetti,pixelConfettiPath} from './gift-finale-motion.js';
 import {varietySuspenseMotion,varietyPayoffMotion} from './gift-variety-reveal-motion.js';
 import {huntBonusCue} from './gift-hunt-bonus-cues.js';
+import {huntFinishMultiplier,huntFinalBoostShot} from './gift-hunt-final-boost.js';
 import {huntBonusMotion} from './gift-hunt-bonus-motion.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -42,13 +43,15 @@ export function huntTotalFlow(round,flight,time,options={}){
  const shot=varietyPresentationShot(flight??round?.opened?.at(-1));
  // The shared helper's idle arithmetic is cash × multiplier. Supplying the
  // complete bank as its idle cash preserves that value without ever multiplying it.
- const result=varietyTotalFlow({...round,cashCents:total,multiplier:1},flight,time,options);
+ const effectFlight=huntFinalBoostShot(flight??round?.opened?.at(-1));
+ const result=varietyTotalFlow({...round,cashCents:total,multiplier:1},effectFlight,time,options);
  if(!shot||!Number.isFinite(time))result.multiplier=multiplier;
  return {...result,secured,earned:result.total-secured};
 }
 
 /** Reuse the charged-cash accent for every real stacked Double factor. */
 export function huntEffectShot(shot){
+ if(huntFinishMultiplier(shot)>1)return huntFinalBoostShot(shot);
  const p=shot?.prize;
  return p?.kind==='cash'&&Number(p.awardedCents)>Number(p.baseCents)&&Number(p.baseCents)>0?{...shot,prize:{...p,awardedCents:Number(p.baseCents)*2}}:shot;
 }
@@ -75,6 +78,7 @@ export function huntBonusLabel(shot,{unrevealed=false}={}){
 /** Award headlines keep actual cascade progress in the same small header. */
 export function huntRevealLabel(shot,{unrevealed=false}={}){
  if(unrevealed)return huntBonusLabel(shot,{unrevealed:true});
+ if(huntFinishMultiplier(shot)>1)return 'FINAL BOOST'+(shot.automatic?' · CHAIN '+shot.chainIndex:'');
  const kind=shot?.prize?.kind;
  if(kind!=='multiply'&&kind!=='chain')return huntBonusLabel(shot);
  const cue=huntBonusCue(shot),index=Number(shot.chainIndex),count=Number(shot.chainCount);
@@ -92,18 +96,24 @@ function copyRound(round){return round?{...round,chainQueue:[...(round.chainQueu
 function colorIndex(seed,cell){let h=2166136261;for(const c of seed+':'+cell)h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)%5;}
 /** Wrapping is independent of rewards and stable throughout this board. */
 export function huntGiftArt(seed,cell,themeId='candy'){return holidayGiftSVG(themeId,colorIndex(String(seed),cell));}
-export function huntReward(shot){
+export function huntReward(shot,{zeroStart=false}={}){
  const p=shot?.prize??{},kind=p.kind,base=cents(p.baseCents??p.value),awarded=cents(p.awardedCents??p.value);
+ const finish=huntFinishMultiplier(shot);
+ if(finish>1){
+  const original=huntReward({...shot,prize:{...p,finishMultiplier:1}},{zeroStart}),after=cents(shot.totalAfter),factor=BigInt(finish);
+  return {...original,title:kind==='cash'?money(awarded)+' + Final ×'+finish:'Total ×'+shot.multiplierBefore+' → ×'+shot.multiplierAfter,
+   detail:money(after/factor)+' ×'+finish+' = '+money(after),small:'Final ×'+finish,color:'#ffe3ac'};
+ }
  if(kind==='cash'){
   const applied=cents(p.appliedMultiplier??(base>0n?awarded/base:1n)),rate=cents(shot.multiplierAfter??shot.multiplierBefore??1);
   const contribution=shot.totalBefore!==undefined&&shot.totalAfter!==undefined?cents(shot.totalAfter)-cents(shot.totalBefore):awarded*rate;
-  const detail=applied>1n?money(base)+' ×'+applied+(rate>1n?' · bonus ×'+rate:' next-cash boost'):rate>1n?money(awarded)+' ×'+rate+' bonus rate':'Added to your bonus winnings';
+  const detail=applied>1n?money(base)+' ×'+applied+(rate>1n?(zeroStart?' · total ×':' · bonus ×')+rate:' next-cash boost'):rate>1n?money(awarded)+' ×'+rate+(zeroStart?' total boost':' bonus rate'):zeroStart?'Added to your total':'Added to your bonus winnings';
   return {title:'+'+money(contribution),detail,cell:money(awarded),small:applied>1n?money(base)+' ×'+applied:'',color:'#fff0b2'};
  }
  if(kind==='multiply'){
   const cue=huntBonusCue(shot),chargePaid=cents(p.chargeCashoutCents);
-  return {title:cue.stacked?'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor:'×'+p.value+' bonus boost',
-   detail:chargePaid>0n?'Double paid +'+money(chargePaid):cue.stacked?'Multipliers stacked · bank stays safe':'Bonus ×'+cue.beforeFactor+' → ×'+cue.afterFactor+' · bank stays safe',cell:'×'+p.value,small:cue.stacked?'stacked':'bonus',color:cue.tier===3?'#ffe3ac':'#e6c3ff'};
+  return {title:cue.stacked?(zeroStart?'Total ×':'Bonus ×')+cue.beforeFactor+' → ×'+cue.afterFactor:'×'+p.value+(zeroStart?' total boost':' bonus boost'),
+   detail:chargePaid>0n?'Double paid +'+money(chargePaid):cue.stacked?(zeroStart?'Multipliers stacked · all collected cash':'Multipliers stacked · bank stays safe'):(zeroStart?'Total ×':'Bonus ×')+cue.beforeFactor+' → ×'+cue.afterFactor+(zeroStart?' · all collected cash':' · bank stays safe'),cell:'×'+p.value,small:cue.stacked?'stacked':zeroStart?'total':'bonus',color:cue.tier===3?'#ffe3ac':'#e6c3ff'};
  }
  if(kind==='double'){
   const charged=Number(shot.nextCashMultiplierAfter??2),stacked=Number(shot.nextCashMultiplierBefore??1)>1;
@@ -183,7 +193,7 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
    $('.vg-final-bow').innerHTML=theme.id==='candy'?giftFinalBow():holidayGiftSVG(theme.id,2);
    renderedTheme=theme.id;
   }
-  const round=state.round;
+  const round=state.round,zeroStart=round?.payoutVersion===1;
   if(!round){stage.hidden=true;stage.setAttribute('aria-hidden','true');root.dataset.phase='idle';return;}
   stage.hidden=false;stage.setAttribute('aria-hidden','false');
   const presentation=huntBoardPresentation(round,state.flight,now,{reduced:reduced.matches});
@@ -195,7 +205,7 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
   const cellPoint=cell=>{const [r,c]=String(cell).split(':').map(Number);if(!Number.isInteger(r)||!Number.isInteger(c)||r<0||c<0||r>=rows||c>=cols)return null;const p=varietyBoardCell(r,c,rows,cols,layout);return {x:12+p.left+p.width/2+p.x,y:16+p.top+p.height*.7-p.height*.24*p.sy+p.y};};
   const bonusFlight=active?huntEffectShot(flight):null;
   let bonus=varietyBonusMotion(bonusFlight,now,{rows,cols,reduced:reduced.matches,cellPoint});
-  const accent=huntBonusMotion(active?flight:null,now,{rows,cols,reduced:reduced.matches,cellPoint});
+  const accent=huntBonusMotion(active?huntFinalBoostShot(flight):null,now,{rows,cols,reduced:reduced.matches,cellPoint});
   if(bonus.kind==='chain')bonus={...bonus,links:accent.links,cellGlow:accent.glow};
   root.dataset.bonusTier=String(accent.revealed?accent.cue.tier:0);root.dataset.bonusStacked=String(accent.revealed&&accent.cue.stacked);
   stage.dataset.bonusTier=root.dataset.bonusTier;
@@ -244,8 +254,8 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
    button.disabled=!interactive||!canPick||!!shot||!!active||finished||chainRemaining>0||Number(round.remaining)<=0;
    button.tabIndex=interactive&&canPick&&!button.disabled?0:-1;
    button.dataset.boardId=presentation.identity;
-   button.setAttribute('aria-label',shot?'Opened '+noun+': '+huntReward(shot).title:'Open '+noun+', row '+(row+1)+', column '+(col+1));
-   const copy=shot?huntReward(shot):null;
+   button.setAttribute('aria-label',shot?'Opened '+noun+': '+huntReward(shot,{zeroStart}).title:'Open '+noun+', row '+(row+1)+', column '+(col+1));
+   const copy=shot?huntReward(shot,{zeroStart}):null;
    button.dataset.kind=shot?.prize.kind??'';button.style.setProperty('--vg-reward',copy?.color??'#ffe6ba');
    button.querySelector('.vg-prize strong').textContent=copy?.cell??'';button.querySelector('.vg-prize small').textContent=copy?.small??'';
    const font=Math.min(37,Math.max(12,(arrival.width-8)/(Math.max(2,copy?.cell.length??2)*.59)),arrival.height*.4);
@@ -265,18 +275,18 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
   const {pending,remaining}=presentation;
   const last=varietyPresentationShot((round.opened??[]).at(-1));
   const announcement=active&&!unrevealed?flight:!active&&!finished&&last&&now<last.finishAt+200?last:null;
-  const copy=announcement?huntReward(announcement):null;
+  const copy=announcement?huntReward(announcement,{zeroStart}):null;
   $('.vg-bar-label').textContent=copy?huntRevealLabel(announcement).replace('JUST UNWRAPPED',theme.object==='gift'?'JUST UNWRAPPED':'JUST OPENED'):active&&flight.automatic?huntRevealLabel(flight,{unrevealed:true}):finished?'ROUND COMPLETE':round.viewer?'PLAYING FOR':'BONUS HUNT';
   $('.vg-bar-title').textContent=copy?.title??(active?(flight.automatic?'A bonus surprise…':theme.object==='gift'?'Unwrapping…':'Opening…'):(round.viewer||(finished?'All yours!':'Pick a little magic')));
   $('.vg-bar-title').title=$('.vg-bar-title').textContent;
   const longName=!copy&&!active&&!!round.viewer&&round.viewer.length>20;
   bar.classList.toggle('vg-long-name',longName);
   $('.vg-bar-title').style.fontSize=longName?'17px':Math.min(22,218/(Math.max(1,$('.vg-bar-title').textContent.length)*.55))+'px';
-  $('.vg-bar-detail').textContent=themeText(copy?.detail??(finished?'Your total is secured.':active?(flight.automatic?'Follow the linked presents':'Let’s see what’s inside'):chainRemaining>0?'More linked presents on the way':'Bonus '+money(collection.earned)+' · choose '+(noun==='ornament'?'an ':'a ')+noun));
-  if(announcement&&collection.pending&&collection.kind==='cash'&&huntBonusCue(announcement).kind!=='boostedCash')$('.vg-bar-detail').textContent='Into your bonus winnings…';
+  $('.vg-bar-detail').textContent=themeText(copy?.detail??(finished?(zeroStart?'Every surprise counted.':'Your total is secured.'):active?(flight.automatic?'Follow the linked presents':'Let’s see what’s inside'):chainRemaining>0?'More linked presents on the way':(zeroStart?'Choose ':'Bonus '+money(collection.earned)+' · choose ')+(noun==='ornament'?'an ':'a ')+noun));
+  if(announcement&&collection.pending&&collection.kind==='cash'&&huntBonusCue(announcement).kind!=='boostedCash')$('.vg-bar-detail').textContent=zeroStart?'Into your total…':'Into your bonus winnings…';
   $('.vg-bar-detail').style.fontSize=Math.min(12,218/(Math.max(1,$('.vg-bar-detail').textContent.length)*.51))+'px';
   $('.vg-picks').textContent=finished?'Round complete':remaining===0&&chainRemaining>0?'Chain running':remaining+' '+(remaining===1?'pick':'picks');
-  $('.vg-total-multiplier').hidden=finished||cents(multiplier)<=1n;$('.vg-total-multiplier').textContent='Bonus ×'+String(multiplier??1);
+  $('.vg-total-multiplier').hidden=finished||cents(multiplier)<=1n;$('.vg-total-multiplier').textContent=(zeroStart?'Total ×':'Bonus ×')+String(multiplier??1);
   const badge=$('.vg-double-pending'),release=bonus.kind==='boostedCash'&&bonus.age<VARIETY_BONUS_BEATS.boostedCash.end;
   badge.hidden=finished||(cents(pending)<=1n&&!release);badge.textContent=release?'×'+String(flight.prize.appliedMultiplier??flight.nextCashMultiplierBefore??2)+' applied':'Next ×'+String(pending??2);badge.title='Next cash multiplier: ×'+String(pending??1);
   badge.classList.toggle('vg-double-used',release);
@@ -298,7 +308,7 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
   stage.dataset.bonus=bonus.kind??'';
   const route=huntChainRoute(presentation,now,{cellPoint,reduced:reduced.matches}),routePath=$('.gh-chain-route');
   routePath.setAttribute('d',route.path);routePath.setAttribute('opacity',String(route.opacity));
-  $('.gh-secured').textContent=money(collection.secured)+' secured';
+  $('.gh-secured').hidden=zeroStart;$('.gh-secured').textContent=zeroStart?'':money(collection.secured)+' secured';
   chainPaths.forEach((path,i)=>{const link=bonus.links[i];path.setAttribute('d',link?.path??'');path.setAttribute('opacity',String(link?.opacity??0));});
   const glints=bonus.kind==='chain'?bonus.links.filter(link=>link.opacity>0).map(link=>({...link.head,opacity:link.opacity,size:3,color:'#b9ffe5'})):bonus.glints;
   travelGlints.forEach((glint,i)=>{const p=glints[i];glint.setAttribute('opacity',String(p?.opacity??0));if(p){glint.setAttribute('transform',`translate(${p.x} ${p.y}) scale(${p.size/4})`);glint.setAttribute('fill',p.color);}});
@@ -313,7 +323,7 @@ export function createHuntView(root,{onPick=()=>{},interactive=true,onFrame=()=>
    $('.vg-final-bow').style.transform=`translateY(${ending.crestY}px) scale(${ending.crestScale})`;
    $('.vg-final-viewer').textContent=round.viewer?round.viewer+'’s total':'Your round total';
    $('.vg-finale>strong').textContent=money(bank);$('.vg-finale>strong').style.fontSize=Math.min(66,350/(money(bank).length*.61))+'px';
-   $('.vg-finale>p').textContent=money(round.bankCents)+' secured + '+money(collection.earned)+' bonus';
+   $('.vg-finale>p').textContent=zeroStart?money(round.cashCents)+' ×'+round.multiplier+' = '+money(bank):money(round.bankCents)+' secured + '+money(collection.earned)+' bonus';
   }
   root.dataset.phase=finished?'total':active?'unwrapping':chainRemaining>0?'chain':'ready';
   root.dataset.boardId=presentation.identity;root.dataset.chainRemaining=String(chainRemaining);root.dataset.secured=String(collection.secured);

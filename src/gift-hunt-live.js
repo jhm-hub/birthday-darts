@@ -4,7 +4,7 @@ import {HUNT_THEMES} from './gift-hunt-holiday-art.js';
 import {randomInt} from './random.js';
 
 const clockKeys=['startAt','revealAt','finishAt','opening'];
-const prizeKeys=['kind','value','baseCents','awardedCents','appliedMultiplier','granted','originalKind','fallback','chargeCashoutFactor','chargeCashoutBaseCents','chargeCashoutCents'];
+const prizeKeys=['kind','value','baseCents','awardedCents','appliedMultiplier','granted','originalKind','fallback','chargeCashoutFactor','chargeCashoutBaseCents','chargeCashoutCents','finishMultiplier'];
 // The standalone lab retains historical compatibility flags. They are never
 // meaningful to this live renderer; omit them so a 36-cell board plus its frozen
 // pre-reveal copy stays comfortably below the room's 100 kB message limit.
@@ -48,7 +48,7 @@ export function startLiveHunt(widget,rangeId,viewer='',now=Date.now()){
  if(!liveTheme(widget?.holidayTheme))throw Error('Choose a Christmas theme before starting a Christmas hunt.');
  const range=rangeId===GIFT_90_150.id?GIFT_90_150:validateGiftRanges(widget.gameRanges).find(item=>item.id===rangeId);
  if(!range||range.min===null)throw Error('Set and save this game’s minimum and maximum first.');
- const round=startHuntRound({range,viewer,now});
+ const round=startHuntRound({range,viewer,now,zeroStart:true});
  round.live={version:1,themeId:widget.holidayTheme,nextAt:now+620};
  round.flight=null;round.holdFinal=true;round.hideAt=null;
  return round;
@@ -58,7 +58,7 @@ export function validateLiveHuntRound(round){
  validateHuntRound(round);
  if(round.live?.version!==1||!liveTheme(round.live.themeId)||!Number.isSafeInteger(round.live.nextAt)||round.live.nextAt<0)throw Error('The saved Christmas controls could not be read. Your round has not been reset.');
  for(const shot of round.opened){
-  const revealMs=shot.automatic?880:1100+(shot.index%3)*90,readMs=shot.prize.kind==='cash'?1180:1440;
+  const revealMs=shot.automatic?880:1100+(shot.index%3)*90,readMs=shot.prize.finishMultiplier>1?1800:shot.prize.kind==='cash'?1180:1440;
   if(shot.startAt!==shot.openedAt||shot.revealAt!==shot.startAt+revealMs||shot.finishAt!==shot.revealAt+readMs||shot.opening!==(shot.index===0&&shot.startAt-round.startedAt<620))throw Error('The saved Christmas animation clock changed. Your round has not been reset.');
  }
  const last=round.opened.at(-1);
@@ -79,7 +79,7 @@ export function beginLiveHunt(round,cell=null,now=Date.now()){
  if(round.chainQueue.length&&cell!==null&&cell!==round.chainQueue[0])throw Error('Wait for the linked Chain Reaction gifts to finish.');
  const choices=availableHuntCells(round),chosen=round.chainQueue[0]??cell??choices[randomInt(choices.length)];
  const beforeRound=publicLiveHuntRound(round),shot=openHunt(round,chosen,now);
- const revealMs=shot.automatic?880:1100+(shot.index%3)*90,readMs=shot.prize.kind==='cash'?1180:1440;
+ const revealMs=shot.automatic?880:1100+(shot.index%3)*90,readMs=shot.prize.finishMultiplier>1?1800:shot.prize.kind==='cash'?1180:1440;
  Object.assign(shot,{startAt:now,revealAt:now+revealMs,finishAt:now+revealMs+readMs,opening:shot.index===0&&now-round.startedAt<620});
  round.live.nextAt=shot.finishAt+300;
  round.flight={...clone(withClocks(round).opened.at(-1)),beforeRound};

@@ -54,7 +54,7 @@ test('one permanent room keeps the old birthday round, saves next-theme choice, 
  const f=fixture(),s=f.store;await s.init();const id=s.list()[0].id,room=s.displayKey(),alias=s.roomKey(id);
  await s.restartRange(id,'range1','Birthday',NOW);await s.unwrap(id,'Birthday',null,NOW+1);const old=f.state().widgets[0].round;
  await s.setTheme(id,'ornaments');assert.deepEqual(f.state().widgets[0].round,old);await s.save({...s.list()[0],gameRanges:ranges});
- await s.restartRange(id,'range1','Holiday',NOW+10);assert.equal(f.state().widgets[0].round.bankCents,3000);await s.unwrap(id,'Holiday','4:4',NOW+11);const active=f.state().widgets[0].round;
+ await s.restartRange(id,'range1','Holiday',NOW+10);assert.equal(f.state().widgets[0].round.bankCents,0);assert.equal(f.state().widgets[0].round.payoutVersion,1);await s.unwrap(id,'Holiday','4:4',NOW+11);const active=f.state().widgets[0].round;
  await s.setTheme(id,'globes');assert.deepEqual(f.state().widgets[0].round,active);assert.equal(s.snapshot(id).round.live.themeId,'ornaments');assert.equal(s.privateControls(id).holidayTheme,'globes');
  const omitted={...s.list()[0]};delete omitted.holidayTheme;await s.save(omitted);assert.equal(s.list()[0].holidayTheme,'globes');
  await s.setTheme(id,'candy');await s.restartRange(id,'range1','Birthday again',NOW+20);assert.notEqual(f.state().widgets[0].round.kind,'bonus-hunt');assert.equal(s.list()[0].holidayTheme,'candy');assert.equal(s.displayKey(),room);assert.equal(s.roomKey(id),alias);assert.equal(s.list().length,1);

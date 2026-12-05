@@ -5,6 +5,12 @@ import {constants} from 'node:fs';
 await rm('dist',{recursive:true,force:true});await mkdir('dist',{recursive:true});await cp('public','dist',{recursive:true,mode:constants.COPYFILE_FICLONE});
 const entries=['player','library','motion-preview','celebration-preview','gift-editor','gift-player','gift-concepts','gift-variety-app','gift-choices-app','gift-hunt-app','vault-editor','vault-player','vault-art-preview','vault-concepts','vault-scenes','vault-tokens','vault-audio-worker','vault-token-audio-worker','pinata-editor','pinata-player','pinata-art-preview','brokie-app','double-app','bonus-app','mirror-app','wheel-demo-app','wheel-lab-app','roulette-app','wheel-guide-app','home','shared-settings-ui','shared-versions','desk'];
 await build({entryPoints:entries.map(name=>'src/'+name+'.js'),outdir:'dist',bundle:true,format:'esm',target:['chrome100','firefox102','safari16'],minify:true,legalComments:'linked'});
+// The desk keeps game HTML in iframes. Include their code and markup in its
+// revision so a player-only update cannot keep serving an older cached frame.
+const deskRevision=createHash('sha256');
+for(const name of entries.filter(name=>name!=='desk'))deskRevision.update(await readFile('dist/'+name+'.js'));
+for(const file of (await readdir('public')).filter(file=>/\.(html|css)$/.test(file)).sort())deskRevision.update(file).update(await readFile('public/'+file));
+await build({entryPoints:['src/desk.js'],outdir:'dist',bundle:true,format:'esm',target:['chrome100','firefox102','safari16'],minify:true,legalComments:'linked',define:{__FAITH_DESK_BUILD__:JSON.stringify(deskRevision.digest('hex').slice(0,12))}});
 // Pages can cache unchanged script URLs across a refresh. Tie each entry URL
 // to its actual bundle so the editor, OBS display and previews load together.
 for(const worker of ['vault-audio-worker','vault-token-audio-worker']){

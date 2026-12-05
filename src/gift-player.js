@@ -29,7 +29,7 @@ function render(){
  $('#live-unwrap').textContent=!viewReady?'Loading gifts…':busy?'Unwrapping…':finished?'Total revealed':giftThemeAction(r?.live?.themeId??themeSaves.target??snapshot?.widget?.holidayTheme);
  $('#viewer').disabled=false;
  $('#live-holiday-theme').value=themeSaves.target??snapshot?.widget?.holidayTheme??'candy';
- $('.range-weighting-note').textContent=isHolidayGift(snapshot?.widget)?'Every round secures the minimum first. Your chosen surprises add bonus cash, boosts and linked picks; the total stays in range.':'Range totals favor the lower end: about 75% in the lower half. Higher totals remain possible.';
+ $('.range-weighting-note').textContent=isHolidayGift(snapshot?.widget)?'New rounds start at $0. Gifts and multipliers build your total; a final boost is shown on the last gift when needed to finish in range.':'Range totals favor the lower end: about 75% in the lower half. Higher totals remain possible.';
  renderGiftRangeButtons($('#live-ranges'),snapshot?.controls?.ranges,{alwaysEnabled:true,activeId:snapshot?.controls?.activeRange?.id,onStart:startRange});
  const active=snapshot?.controls?.activeRange;
  $('#live-range-status').textContent=active?active.name+' · '+giftRangeText(active)+' final total. A game button starts a fresh round; Reset fades out the display.':needsRange?'Enter a viewer, then choose a game. Its final total includes all multipliers and bonus picks.':'Set your four ranges in Edit gift games. Your saved prize setup is available until then.';
