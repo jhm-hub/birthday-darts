@@ -132,3 +132,30 @@ html.pinata-overlay,html.pinata-overlay body{margin:0;width:100%;height:100%;ove
 @media(prefers-reduced-motion:reduce){.pina-jackpot-frame,.pina-jackpot-particles{display:none}}
 
 .pina-reward small:empty{display:none}
+
+/* Holiday color accents keep the same open overlay and existing animation nodes. */
+.pinata-stage[data-theme=christmas]{--ink:#18382e}
+.pinata-stage[data-theme=christmas] .pina-count,.pinata-stage[data-theme=christmas] .pina-mult{color:#b1f2cf}
+.pinata-stage[data-theme=christmas] .pina-cash{color:#ffe7a2}
+.pinata-stage[data-theme=christmas] .pina-bank{color:#fff0d7}
+.pinata-stage[data-theme=christmas] .pina-reward strong{color:#ffe7b7}
+.pinata-stage[data-theme=christmas] .pina-reward[data-kind=multiply] strong{color:#c6ffdf;background:linear-gradient(135deg,#174e3eea,#0f3028ed)}
+.pinata-stage[data-theme=christmas] .pina-reward-kicker{color:#fff0cb}
+.pinata-stage[data-theme=christmas] .pina-final-title{color:#cdf7df}
+.pinata-stage[data-theme=christmas] .pina-total-tag:before{background:linear-gradient(135deg,#fff1bb,#dba64c 48%,#fff3d8 70%,#bb672e)}
+.pinata-stage[data-theme=christmas] .pina-total-tag:after{background:linear-gradient(145deg,#184d3ff2,#0d2924f0)}
+.pinata-stage[data-theme=christmas] .pina-final-amount{color:#fff1ac;-webkit-text-stroke-color:#5e3a19;text-shadow:0 2px #ae7c2f,0 3px #132c24}
+.pinata-stage[data-theme=christmas] .pina-finale p{color:#fff0d9}
+.pinata-stage[data-theme=christmas] .pina-arrival-sparks i:nth-child(-n+2) path:nth-child(2){fill:#cbeedc}
+.pinata-stage[data-theme=christmas] .pina-arrival-sparks i:nth-child(-n+2) path:nth-child(3){fill:#fff8e8}
+.pinata-stage[data-theme=christmas] .pina-swish polygon:first-child{fill:#cb3d50}
+.pinata-stage[data-theme=christmas] .pina-jackpot-particles[data-kind=multiply] i:nth-child(4n) path:nth-child(2){fill:#86d7b3}
+/* Tint only the colored facets: the gold rims and ivory glints stay intact. */
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#f6d8ff"],[fill="#f5e5ff"]){fill:#d9ffea}
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#bf89dc"],[fill="#cea5f2"]){fill:#63ca97}
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#79519d"],[fill="#8b61b3"]){fill:#2b7755}
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#ffe2ef"],[fill="#ffe6f2"]){fill:#ffe7d2}
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#e89cbd"],[fill="#ff9ecb"]){fill:#db354d}
+.pinata-stage[data-theme=christmas] .tier-jewel :is([fill="#ad5d8b"],[fill="#bf5d90"]){fill:#922339}
+.pinata-stage[data-theme=christmas] .pina-jackpot-light [fill="#ffc4dd"]{fill:#b6f0ce}
+.pinata-stage[data-theme=christmas] .pina-jackpot-light [fill="#784353"]{fill:#285548}

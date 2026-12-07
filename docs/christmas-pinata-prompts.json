@@ -1,0 +1,23 @@
+{
+  "method": "Built-in image_gen image edits with transparent_background:true",
+  "assets": [
+    {
+      "key": "christmas-crown",
+      "prompt": "Use case: precise-object-edit. Asset: transparent pixel-art game sprite for Faith's Christmas crown pi\u00f1ata. Edit the supplied crown into a luxurious Christmas edition. Preserve the EXACT centered three-point crown silhouette, overall proportions, camera angle, rope at top center, gold balls, lower tassel positions, existing generous transparent margins, central heart badge with the exact gold letter F. Preserve crisp pixel clusters, layered paper fringe, detailed shaded game-sprite art, dark contour and gold trim. Change pink paper fringe to rich ruby-red and emerald-green alternating rows; change purple jewels to red ruby/emerald with bright highlights. Add small holly leaves and red berries along the gold band and a few small ivory snowy tips, integrated within the existing silhouette. Red/ivory/emerald tassels. Festive and regal, legible at small stream-overlay size. No detached decorations, no particles, no frame, no text except F, no extra objects. Background MUST be genuinely transparent alpha, not a checkerboard or solid color. Entire crown visible; preserve same composition to drop into existing split/tear animation.",
+      "reference": "public/assets/pinata/birthday-royalty-v4.png",
+      "output": "public/assets/pinata/christmas-crown-v1.png"
+    },
+    {
+      "key": "christmas-bat",
+      "prompt": "Use case: precise-object-edit. Asset: transparent Christmas pi\u00f1ata bat game sprite. Edit supplied horizontal bat into matching Christmas edition. Preserve EXACT silhouette, left handle/right barrel orientation, small ribbon position, proportions and canvas placement; wide 3:1 canvas. Rich detailed pixel-art clusters, crisp edges and dark outline exactly like input. Change pink paper barrel to ruby red with emerald sections and warm gold trim. Make ivory handle candy-cane red-and-ivory spirals; emerald-and-red small ribbon tied at grip; central emerald heart jewel surrounded by gold, tiny gold star accents. No curved candy cane shape; this remains a straight bat that fits original animation. No text, no new objects, no effects or shadow outside object. Genuinely transparent alpha background, no checkerboard. Preserve all spacing.",
+      "reference": "public/assets/pinata/royalty-bat-v5.png",
+      "output": "public/assets/pinata/christmas-bat-v1.png"
+    },
+    {
+      "key": "christmas-candy",
+      "prompt": "Use case: precise-object-edit. Asset: transparent 2x2 Christmas candy sprite atlas. Edit all four supplied sprites into Christmas colors while preserving EXACT position, size, silhouette and the same 2-by-2 layout and ample transparent gutters. Top left: ruby-red glossy wrapped sweet with emerald/ivory wrapper ends and gold trim. Top right: faceted ruby-red heart gem with same gold outline. Bottom left: same shiny warm gold five-point star, brighter ivory highlight. Bottom right: red-and-ivory peppermint swirl sweet with emerald outer rim and gold highlights. Match the input's rich shaded pixel-art clusters and crisp outlined game-sprite style. Do not add any fifth object or background decoration; don't shift or rotate icons; no text. Genuinely transparent alpha background, never checkerboard. This atlas will be cropped in fixed existing windows.",
+      "reference": "public/assets/pinata/royalty-candy-v5.png",
+      "output": "public/assets/pinata/christmas-candy-v1.png"
+    }
+  ]
+}
