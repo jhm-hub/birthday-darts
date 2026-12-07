@@ -31,7 +31,7 @@ export async function connectGiftControl(id,onSnapshot,onStatus){
  window.addEventListener('pagehide',dispose,{once:true});
  return {get id(){return id;},versions:()=>giftStore.versions(),async selectVersion(value){available();await giftStore.selectVersion(value);publish();return id;},displayURL:url.href,get ready(){return !disposed;},start,dispose,
   async setVolume(value){available();return giftStore.setVolume(id,value);},
-  async setTheme(value){available();return privateSnapshot(await giftStore.setTheme(id,value));},
+  async setTheme(value){available();await giftStore.setTheme(id,value);id=giftStore.selectedId();return privateSnapshot(giftStore.snapshot(id));},
   async startRange(rangeId,viewer){available();return privateSnapshot(await giftStore.startRange(id,rangeId,viewer));},
   async restartRange(rangeId,viewer){available();return privateSnapshot(await giftStore.restartRange(id,rangeId,viewer));},
   async endRound(){available();return privateSnapshot(await giftStore.endRound(id));},
